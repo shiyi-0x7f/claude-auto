@@ -97,7 +97,11 @@ mod tests {
             )
             .unwrap();
         vault.get_mut(&id).unwrap().subscription_expires_override = manual_renewal;
-        let inner = Inner::new(vault, SettingsStore::load(dir.path()).unwrap());
+        let inner = Inner::new(
+            vault,
+            SettingsStore::load(dir.path()).unwrap(),
+            crate::desktop::store::SnapshotStore::load(dir.path()),
+        );
         (dir, inner)
     }
 

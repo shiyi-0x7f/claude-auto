@@ -77,6 +77,26 @@ export interface Snapshot {
   proxy: string | null;
   lastError: string | null;
   lastPollAt: number | null;
+  desktop: DesktopView;
+}
+
+export interface DesktopSnapshotView {
+  accountId: string;
+  capturedAt: number;
+  /** 与桌面端当前数据目录的加密密钥一致，可以还原 */
+  usable: boolean;
+}
+
+/** Claude 桌面端登录态（与 state.rs DesktopView 对应） */
+export interface DesktopView {
+  /** 找到了桌面端数据目录（目前仅 Windows） */
+  supported: boolean;
+  dataDir: string | null;
+  running: boolean;
+  loggedIn: boolean;
+  /** 桌面端当前账号在库中的 id；未登录或未纳管为 null */
+  currentId: string | null;
+  snapshots: DesktopSnapshotView[];
 }
 
 /** 后端 AppError 序列化形态 */

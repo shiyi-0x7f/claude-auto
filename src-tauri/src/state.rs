@@ -6,6 +6,8 @@ use serde::Serialize;
 
 use crate::anthropic::Usage;
 use crate::cli_files::oauth;
+use crate::desktop::store::SnapshotStore;
+use crate::desktop::DesktopPaths;
 use crate::expiry::{self, RenewalSource};
 use crate::fsutil::now_ms;
 use crate::login::LoginSession;
@@ -41,6 +43,30 @@ pub struct SwitchRecord {
     pub trigger: String,
 }
 
+/// 桌面端运行时状态，轮询时刷新。
+pub struct DesktopState {
+    /// 桌面端数据目录；未安装或平台不支持时为 None
+    pub paths: Option<DesktopPaths>,
+    pub store: SnapshotStore,
+    pub running: bool,
+    /// 桌面端当前登录账号的 uuid
+    pub account_uuid: Option<String>,
+    /// 数据目录当前的密钥指纹
+    pub key: Option<String>,
+}
+
+impl DesktopState {
+    pub fn new(store: SnapshotStore) -> Self {
+        Self {
+            paths: None,
+            store,
+            running: false,
+            account_uuid: None,
+            key: None,
+        }
+    }
+}
+
 pub struct Inner {
     pub vault: Vault,
     pub settings: SettingsStore,
@@ -60,10 +86,11 @@ pub struct Inner {
     /// 最近一次经 profile 校验的 CLI 身份：(refresh token, 库中账号 id)，避免对同一令牌反复请求；
     /// 账号库增删时清空
     pub cli_identity: Option<(String, Option<String>)>,
+    pub desktop: DesktopState,
 }
 
 impl Inner {
-    pub fn new(vault: Vault, settings: SettingsStore) -> Self {
+    pub fn new(vault: Vault, settings: SettingsStore, desktop: SnapshotStore) -> Self {
         Self {
             vault,
             settings,
@@ -78,6 +105,7 @@ impl Inner {
             last_poll_at: None,
             expiry_alerted: HashSet::new(),
             cli_identity: None,
+            desktop: DesktopState::new(desktop),
         }
     }
 
@@ -147,6 +175,35 @@ impl Inner {
             proxy,
             last_error: self.last_error.clone(),
             last_poll_at: self.last_poll_at,
+            desktop: self.desktop_view(),
+        }
+    }
+
+    fn desktop_view(&self) -> DesktopView {
+        let d = &self.desktop;
+        let mut snapshots: Vec<DesktopSnapshotView> = d
+            .store
+            .metas
+            .iter()
+            .filter(|(id, _)| self.vault.get(id).is_ok())
+            .map(|(id, m)| DesktopSnapshotView {
+                account_id: id.clone(),
+                captured_at: m.captured_at,
+                usable: m.key_fingerprint == d.key,
+            })
+            .collect();
+        snapshots.sort_by_key(|s| s.captured_at);
+        DesktopView {
+            supported: d.paths.is_some(),
+            data_dir: d.paths.as_ref().map(|p| p.data_dir.display().to_string()),
+            running: d.running,
+            logged_in: d.account_uuid.is_some(),
+            current_id: d
+                .account_uuid
+                .as_deref()
+                .and_then(|u| self.vault.find_by_uuid(u))
+                .map(|a| a.id.clone()),
+            snapshots,
         }
     }
 }
@@ -204,4 +261,27 @@ pub struct Snapshot {
     pub proxy: Option<String>,
     pub last_error: Option<String>,
     pub last_poll_at: Option<i64>,
+    pub desktop: DesktopView,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopSnapshotView {
+    pub account_id: String,
+    pub captured_at: i64,
+    /// 密钥指纹与当前数据目录一致，可以还原
+    pub usable: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopView {
+    /// 找到了桌面端数据目录（仅 Windows）
+    pub supported: bool,
+    pub data_dir: Option<String>,
+    pub running: bool,
+    pub logged_in: bool,
+    /// 桌面端当前登录账号在库中的 id；未登录或未纳管时为 None
+    pub current_id: Option<String>,
+    pub snapshots: Vec<DesktopSnapshotView>,
 }

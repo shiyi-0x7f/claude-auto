@@ -14,7 +14,10 @@ interface Props {
 
 export function OverviewPage({ snap, now, onNavigate }: Props) {
   const privacy = snap.settings.privacyMode;
+  const d = snap.desktop;
   const cliActive = snap.accounts.find((a) => a.isActive);
+  const desktopActive = snap.accounts.find((a) => a.id === d.currentId);
+  const saved = new Set(d.snapshots.filter((s) => s.usable).map((s) => s.accountId));
   const name = (a: AccountView | undefined, fallback: string) =>
     a ? <Masked text={a.label} masked={privacy} revealable /> : fallback;
 
@@ -37,6 +40,16 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
           </div>
           <Typography.Text type="secondary">
             {snap.settings.mode === "auto" ? "全自动切换" : "半自动切换"}
+          </Typography.Text>
+        </Card>
+        <Card size="small" title="桌面端" extra={<a onClick={() => onNavigate("desktop")}>管理</a>}>
+          <div className="overview__now">
+            {d.supported ? name(desktopActive, d.loggedIn ? "未纳管账号" : "未登录") : "未检测到"}
+          </div>
+          <Typography.Text type="secondary">
+            {d.supported
+              ? `${d.running ? "运行中" : "未运行"} · ${saved.size} 个快照`
+              : "仅支持 Windows"}
           </Typography.Text>
         </Card>
       </div>
@@ -84,6 +97,20 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
                     当前
                   </Tag>
                 ) : null,
+            },
+            {
+              title: "桌面端",
+              width: 90,
+              render: (_, a) =>
+                a.id === d.currentId ? (
+                  <Tag variant="filled" color="cyan">
+                    当前
+                  </Tag>
+                ) : saved.has(a.id) ? (
+                  <Tag variant="filled">已保存</Tag>
+                ) : (
+                  <Typography.Text type="secondary">—</Typography.Text>
+                ),
             },
           ]}
         />

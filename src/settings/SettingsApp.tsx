@@ -4,6 +4,7 @@ import zhCN from "antd/locale/zh_CN";
 import {
   AppstoreOutlined,
   CodeOutlined,
+  DesktopOutlined,
   HistoryOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
@@ -18,6 +19,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { LoginModal } from "./LoginModal";
 import type { PageKey } from "./nav";
 import { CliPage } from "./pages/CliPage";
+import { DesktopPage } from "./pages/DesktopPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RulesPanel } from "./RulesPanel";
 import "./settings.css";
@@ -66,6 +68,7 @@ function Content() {
   const navItems = [
     { key: "overview", icon: <AppstoreOutlined />, label: "总览" },
     { key: "cli", icon: <CodeOutlined />, label: "CLI 凭据" },
+    { key: "desktop", icon: <DesktopOutlined />, label: "桌面端" },
     { key: "rules", icon: <ThunderboltOutlined />, label: "自动切换" },
     {
       key: "history",
@@ -108,6 +111,8 @@ function PageView(props: {
       return <OverviewPage snap={snap} now={now} onNavigate={props.onNavigate} />;
     case "cli":
       return <CliPage snap={snap} now={now} action={action} />;
+    case "desktop":
+      return <DesktopPage snap={snap} action={action} />;
     case "rules":
       return (
         <RulesPanel

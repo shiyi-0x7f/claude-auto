@@ -6,6 +6,9 @@
 前端（React）                         Rust（Tauri）
  widget 挂件 ─┐                        commands.rs  ── 薄命令层
  settings 设置 ┴─ invoke / "snapshot" ─▶ service.rs   ── 编排：同步 → 轮询 → 评估 → 切换
+                                             ├─ service/cli_sync.rs  CLI 身份校验与令牌回收
+                                             ├─ service/desktop.rs   桌面端登录态切换编排
+                                             ├─ desktop/        桌面端：数据目录 / 快照存储 / 进程控制
                     事件推送                 ├─ policy.rs     纯函数：耗尽判定 / 目标挑选
                                              ├─ anthropic.rs  HTTP：额度 / 刷新 / 换码 / profile
                                              ├─ login.rs      PKCE 授权链接 + 换码
@@ -83,8 +86,26 @@ Claude 的 refresh token 是**轮换式**的：用一次就发新的，旧的作
 - 托盘提示 / 系统通知：`privacy::mask`，保留前两个字加 `***`。
 - 日志不受隐私模式影响（仅本地），但从不记录令牌与代理凭据（`proxy::redact`）。
 
+## 桌面端登录态（desktop/ · service/desktop.rs）
+
+Claude 桌面端（Electron）不读 CLI 凭据，有自己的登录态。数据目录按顺序查找：`%LOCALAPPDATA%\Claude-Data\claude_*`（新版 MSIX）→ `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude`（旧版 MSIX）→ `%APPDATA%\Claude`，后两者要求 Cookies 非空。登录态由三部分组成：
+
+| 内容                          | 位置                                                        |
+| ----------------------------- | ----------------------------------------------------------- |
+| claude.ai 会话 Cookie（加密） | `Network/Cookies`（及 `Cookies-journal`）                   |
+| OAuth 令牌缓存（加密）        | `config.json` 的 `oauth:tokenCacheV2` / `oauth:tokenCache`  |
+| 当前账号（明文）              | `config.json` 的 `lastKnownAccountUuid`，按 uuid 对应账号库 |
+
+加密密钥在 `Local State` 的 `os_crypt.encrypted_key`，属于数据目录、不随账号变化，所以同目录下的快照可互换；快照记录密钥指纹，桌面端重置数据后快照标记为失效。
+
+- **快照**：`<应用数据>/desktop/<账号 id>/`（`Cookies` + `meta.json`）。保存时要求桌面端当前账号已在账号库中。
+- **切换**：退出桌面端 → 把当前账号的最新登录态存回快照（令牌会轮换）→ 还原目标快照 → 启动桌面端。只能手动触发，不参与自动切换，因为退出桌面端会中断其中的 Claude Code 会话。
+- **进程控制**（`desktop/process.rs`）：经 PowerShell（`-EncodedCommand`）按路径只匹配桌面端自身的 `Claude.exe`，不碰同名的 CLI 进程；先 `CloseMainWindow` 等 5 秒，仍在运行则强制结束；启动走 `shell:AppsFolder\<AUMID>`。
+- 轮询时顺带刷新桌面端状态（是否运行、当前账号）。这些都依赖桌面端内部实现，随版本升级可能失效。
+
 ## 已知限制
 
 - 账号库令牌明文存储（与 CLI 自身做法一致），依赖用户目录权限保护。
 - macOS 凭据在钥匙串中，未适配。
-- `service.rs` 约 480 行，后续可按「同步/轮询」「切换」「登录与账号管理」拆分。
+- `service.rs` 约 480 行，CLI 同步与桌面端已拆为子模块；后续可再按「切换」「登录与账号管理」拆分。
+- 桌面端管理仅支持 Windows；强制结束桌面端时，最近约 30 秒内未落盘的 Cookie 变更可能丢失。

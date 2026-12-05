@@ -22,6 +22,11 @@ export const api = {
     invoke<void>("set_subscription_expiry", { id, at }),
   updateSettings: (settings: Settings) => invoke<void>("update_settings", { settings }),
   openMain: () => invoke<void>("open_main"),
+  /** 保存桌面端当前登录为对应账号的快照（会临时退出桌面端），返回账号名 */
+  desktopCapture: () => invoke<string>("desktop_capture"),
+  desktopSwitch: (id: string) => invoke<void>("desktop_switch", { id }),
+  desktopRemove: (id: string) => invoke<void>("desktop_remove", { id }),
+  desktopLaunch: () => invoke<void>("desktop_launch"),
 };
 
 export function onSnapshot(cb: (s: Snapshot) => void): Promise<UnlistenFn> {

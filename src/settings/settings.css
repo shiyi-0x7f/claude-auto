@@ -267,6 +267,18 @@ body,
   font-size: 12px;
 }
 
+.kv {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  row-gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.kv__k {
+  opacity: 0.6;
+}
+
 .overview__cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

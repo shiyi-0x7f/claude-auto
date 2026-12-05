@@ -4,6 +4,7 @@
 //! `inner` 只做短暂的内存读写，前端读快照不会被网络阻塞。
 
 mod cli_sync;
+mod desktop;
 
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -151,6 +152,7 @@ impl Service {
             tracing::error!("轮询失败: {e}");
             self.lock().last_error = Some(e.to_string());
         }
+        self.refresh_desktop().await;
         self.emit();
     }
 
@@ -424,6 +426,7 @@ impl Service {
             g.vault.save()?;
             g.cli_identity = None;
             g.statuses.remove(id);
+            g.desktop.store.remove(id)?;
             if g.active_id.as_deref() == Some(id) {
                 g.active_id = None;
             }

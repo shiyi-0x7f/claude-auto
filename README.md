@@ -13,6 +13,7 @@ Claude Code 多账号凭据管理桌面工具：管理多个 Claude 订阅账号
 - **到期管理**：显示每个账号的登录有效期（refresh token，约 4 周，剩 7 天内提醒并可一键重新登录）与订阅续费日（无官方接口：按订阅开始日按月推算，可手动设置实际到期日），临近时发系统通知。
 - **桌面挂件**：像素游戏风状态栏 + Claude 小宠物，心情随额度变化；悬停显示对话气泡，点击宠物可固定。
 - **隐私模式**（默认开）：挂件只显示账号名前两个字，设置页显示马赛克（点击临时查看），托盘与通知打码。
+- **桌面端凭据**（Windows）：为每个账号保存一份 Claude 桌面端登录态快照，一键切换桌面端登录的账号（自动退出并重启桌面端，仅手动触发）。
 - **代理**：所有请求统一走代理，默认读取 CLI `settings.json` 的 `env.HTTPS_PROXY`。
 
 ## 技术栈
@@ -61,6 +62,7 @@ git tag v0.2.0 && git push --tags   # 触发 GitHub Actions 构建安装包并�
 | 账号库（含令牌，明文） | `%APPDATA%/com.shiyi.claudeauto/accounts.json`                                 |
 | 设置                   | `%APPDATA%/com.shiyi.claudeauto/settings.json`                                 |
 | 运行日志（正式版）     | `%APPDATA%/com.shiyi.claudeauto/claude-auto.log`                               |
+| 桌面端登录快照         | `%APPDATA%/com.shiyi.claudeauto/desktop/<账号 id>/`                            |
 | CLI 凭据（切换时写入） | `$CLAUDE_CONFIG_DIR/.credentials.json`，未设置时 `~/.claude/.credentials.json` |
 
 ## 联系作者

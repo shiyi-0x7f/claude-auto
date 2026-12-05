@@ -81,3 +81,24 @@ pub fn update_settings(svc: Svc<'_>, settings: Settings) -> AppResult<()> {
 pub fn open_main(app: AppHandle) {
     crate::tray::show_window(&app, crate::tray::MAIN);
 }
+
+/// 保存桌面端当前登录态为对应账号的快照，返回账号名
+#[tauri::command]
+pub async fn desktop_capture(svc: Svc<'_>) -> AppResult<String> {
+    svc.desktop_capture().await
+}
+
+#[tauri::command]
+pub async fn desktop_switch(svc: Svc<'_>, id: String) -> AppResult<()> {
+    svc.desktop_switch(&id).await
+}
+
+#[tauri::command]
+pub async fn desktop_remove(svc: Svc<'_>, id: String) -> AppResult<()> {
+    svc.desktop_remove(&id).await
+}
+
+#[tauri::command]
+pub async fn desktop_launch(svc: Svc<'_>) -> AppResult<()> {
+    svc.desktop_launch().await
+}

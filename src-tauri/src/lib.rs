@@ -2,6 +2,7 @@ mod alerts;
 mod anthropic;
 mod cli_files;
 mod commands;
+mod desktop;
 mod error;
 mod expiry;
 mod fsutil;
@@ -20,6 +21,7 @@ use std::sync::Arc;
 use tauri::{Manager, PhysicalPosition, WindowEvent};
 
 use crate::cli_files::CliPaths;
+use crate::desktop::store::SnapshotStore;
 use crate::service::Service;
 use crate::settings::SettingsStore;
 use crate::state::Inner;
@@ -68,7 +70,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let paths = CliPaths::resolve(&app.path().home_dir()?);
     tracing::info!(config_dir = %paths.config_dir.display(), "CLI 配置目录");
-    let inner = Inner::new(Vault::load(&data_dir)?, SettingsStore::load(&data_dir)?);
+    let inner = Inner::new(
+        Vault::load(&data_dir)?,
+        SettingsStore::load(&data_dir)?,
+        SnapshotStore::load(&data_dir),
+    );
     let svc = Arc::new(Service::new(app.handle().clone(), inner, paths)?);
     app.manage(Arc::clone(&svc));
 
@@ -119,6 +125,10 @@ pub fn run() {
             commands::set_subscription_expiry,
             commands::update_settings,
             commands::open_main,
+            commands::desktop_capture,
+            commands::desktop_switch,
+            commands::desktop_remove,
+            commands::desktop_launch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
