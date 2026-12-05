@@ -4,7 +4,7 @@
 //! Claude Code 会话。
 
 use super::Service;
-use crate::desktop::{process, DesktopPaths};
+use crate::desktop::{process, sessions, DesktopPaths};
 use crate::error::{AppError, AppResult};
 use crate::fsutil::now_ms;
 use crate::state::SwitchRecord;
@@ -13,6 +13,19 @@ pub(super) async fn blocking<T: Send + 'static>(f: fn() -> AppResult<T>) -> AppR
     tokio::task::spawn_blocking(f)
         .await
         .map_err(|e| AppError::Invalid(format!("后台任务异常: {e}")))?
+}
+
+/// 把其他账号的 Code 会话带到刚还原的账号下。失败只记日志，不影响切换本身。
+fn carry_sessions(paths: &DesktopPaths) {
+    let result = paths.current_account_uuid().and_then(|uuid| match uuid {
+        Some(uuid) => sessions::carry(paths, &uuid),
+        None => Ok(0),
+    });
+    match result {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(count = n, "已把桌面端会话带到目标账号"),
+        Err(e) => tracing::warn!("携带桌面端会话失败: {e}"),
+    }
 }
 
 pub(super) fn detect() -> AppResult<DesktopPaths> {
@@ -148,6 +161,7 @@ impl Service {
             g.desktop.store.save(from, paths, now_ms())?;
         }
         g.desktop.store.restore(to, paths)?;
+        carry_sessions(paths);
         Ok(from.map(|id| g.label_of(&id)))
     }
 
