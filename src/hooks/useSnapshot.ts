@@ -57,3 +57,5 @@ export function useAction() {
   }, []);
   return { busy, error, clearError: () => setError(null), run };
 }
+
+export type Action = ReturnType<typeof useAction>;
