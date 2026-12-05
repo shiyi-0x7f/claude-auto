@@ -10,6 +10,7 @@
 //! 这些都是桌面端的内部实现，随版本升级可能失效。
 
 pub mod process;
+pub mod sessions;
 pub mod store;
 
 use std::path::{Path, PathBuf};

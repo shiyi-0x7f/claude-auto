@@ -100,6 +100,7 @@ Claude 桌面端（Electron）不读 CLI 凭据，有自己的登录态。数据
 
 - **快照**：`<应用数据>/desktop/<账号 id>/`（`Cookies` + `meta.json`）。保存时要求桌面端当前账号已在账号库中。
 - **切换**：退出桌面端 → 把当前账号的最新登录态存回快照（令牌会轮换）→ 还原目标快照 → 启动桌面端。只能手动触发，不参与自动切换，因为退出桌面端会中断其中的 Claude Code 会话。
+- **会话携带**（`desktop/sessions.rs`）：桌面端把 Code 会话元数据按 `claude-code-sessions/<账号 uuid>/<组织 uuid>/local_<id>.json` 分账号存放（对话正文在 CLI 的 `~/.claude/projects`，各账号共用），换账号后列表会变空。还原快照后汇总所有账号目录的会话，同一会话取 `lastActivityAt` 最新的一份写入目标账号的各组织目录；有 `deleted_<id>` 墓碑的不带入，目标已有文件不删除。目标账号尚无组织目录时跳过；失败只记日志、不影响切换。
 - **进程控制**（`desktop/process.rs`）：经 PowerShell（`-EncodedCommand`）按路径只匹配桌面端自身的 `Claude.exe`，不碰同名的 CLI 进程；先 `CloseMainWindow` 等 5 秒，仍在运行则强制结束；启动走 `shell:AppsFolder\<AUMID>`。
 - **与 CLI 联动**（`service/desktop_follow.rs`，设置项 `desktopFollow`，默认开）：自动 / 半自动（确认后）切换 CLI 后，若目标账号有可用快照且桌面端不是该账号，桌面端随之切换。桌面端未运行 → 直接换快照；运行中 → 排定 30 秒倒计时（系统通知 + 弹出主窗口 + 醒目横幅，可取消 / 立即执行），主循环到点执行。手动切换不走联动：账号卡片的凭据区 CLI / 桌面端各有「切换」，两端都可切时底部有「两端都切换」（确认后前端串联两个命令）。
 - 轮询时顺带刷新桌面端状态（是否运行、当前账号）。这些都依赖桌面端内部实现，随版本升级可能失效。
