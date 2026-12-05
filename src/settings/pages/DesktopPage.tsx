@@ -41,11 +41,9 @@ export function DesktopPage({ snap, action }: { snap: Snapshot; action: Action }
           <span className="kv__k">运行</span>
           <span>
             {d.running ? (
-              <Tag variant="filled" color="cyan">
-                运行中
-              </Tag>
+              <span className="badge-live">运行中</span>
             ) : (
-              <Tag variant="filled">未运行</Tag>
+              <span className="badge-idle">未运行</span>
             )}
           </span>
           <span className="kv__k">当前账号</span>
@@ -149,11 +147,7 @@ function SnapshotStatus({
 }) {
   return (
     <Space size={4}>
-      {isCurrent && (
-        <Tag variant="filled" color="cyan">
-          当前
-        </Tag>
-      )}
+      {isCurrent && <span className="badge-live">当前</span>}
       {!snap ? (
         <Typography.Text type="secondary">未保存</Typography.Text>
       ) : snap.usable ? (

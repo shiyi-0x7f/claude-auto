@@ -1,20 +1,12 @@
-import { Button, Popconfirm, Progress, Tag, Tooltip, Typography } from "antd";
+import { Button, Popconfirm, Tag, Tooltip, Typography } from "antd";
 import { DeleteOutlined, SwapOutlined, WarningOutlined } from "@ant-design/icons";
 
-import type { AccountView, Settings, UsageWindow } from "../api/types";
+import type { AccountView, Settings } from "../api/types";
 import { Masked, useTimedReveal } from "../components/Masked";
 import { Mascot } from "../components/Mascot";
+import { formatTime, moodOf, planLabel } from "../utils/format";
 import { ExpiryRows } from "./ExpiryRows";
-import { LEVEL_COLOR } from "../theme";
-import {
-  effectiveUtil,
-  formatCountdown,
-  formatPct,
-  formatTime,
-  levelOf,
-  moodOf,
-  planLabel,
-} from "../utils/format";
+import { Meter } from "./Meter";
 
 interface Props {
   account: AccountView;
@@ -45,7 +37,9 @@ export function AccountCard({
   return (
     <div className={`acc-card${a.isActive ? " acc-card--active" : ""}`}>
       <div className="acc-card__head">
-        <Mascot mood={mood} size={44} still={!a.isActive} />
+        <div className="acc-card__avatar">
+          <Mascot mood={mood} size={30} still={!a.isActive} />
+        </div>
         <div className="acc-card__id">
           {hidden ? (
             <span className="acc-card__reveal" title="点击显示" onClick={() => setRevealed(true)}>
@@ -65,34 +59,34 @@ export function AccountCard({
               >
                 {a.label}
               </Typography.Text>
-              <Typography.Text type="secondary" className="acc-card__email" ellipsis>
-                {a.email ?? "邮箱未知"}
-              </Typography.Text>
+              {a.email !== a.label && (
+                <Typography.Text type="secondary" className="acc-card__email" ellipsis>
+                  {a.email ?? "邮箱未知"}
+                </Typography.Text>
+              )}
             </>
           )}
         </div>
         <div className="acc-card__tags">
+          {a.isActive && <span className="badge-live">使用中</span>}
           <Tag variant="filled">{planLabel(a.plan)}</Tag>
-          {a.isActive && (
-            <Tag variant="filled" color="cyan">
-              使用中
-            </Tag>
-          )}
         </div>
       </div>
 
-      <UsageRow
-        label="5 小时"
-        window={a.usage?.fiveHour}
-        threshold={settings.fiveHourThreshold}
-        now={now}
-      />
-      <UsageRow
-        label="每周"
-        window={a.usage?.sevenDay}
-        threshold={settings.sevenDayThreshold}
-        now={now}
-      />
+      <div className="acc-card__meters">
+        <Meter
+          label="5 小时"
+          window={a.usage?.fiveHour}
+          threshold={settings.fiveHourThreshold}
+          now={now}
+        />
+        <Meter
+          label="每周"
+          window={a.usage?.sevenDay}
+          threshold={settings.sevenDayThreshold}
+          now={now}
+        />
+      </div>
 
       <ExpiryRows account={a} now={now} onRelogin={onRelogin} onSetRenewal={onSetRenewal} />
 
@@ -102,7 +96,7 @@ export function AccountCard({
           className="acc-card__error"
           copyable={{ text: a.error, tooltips: ["复制错误", "已复制"] }}
         >
-          <WarningOutlined /> {a.needsRelogin ? "凭据失效，请删除后重新添加。" : ""}
+          <WarningOutlined /> {a.needsRelogin ? "凭据失效，请重新登录。" : ""}
           {a.error}
         </Typography.Paragraph>
       )}
@@ -137,32 +131,6 @@ export function AccountCard({
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-function UsageRow(props: {
-  label: string;
-  window: UsageWindow | null | undefined;
-  threshold: number;
-  now: number;
-}) {
-  const util = effectiveUtil(props.window, props.now);
-  const color = LEVEL_COLOR[levelOf(util, props.threshold)];
-  return (
-    <div className="usage-row">
-      <span className="usage-row__label">{props.label}</span>
-      <Progress
-        className="usage-row__bar"
-        percent={util ?? 0}
-        showInfo={false}
-        strokeColor={color}
-        size="small"
-      />
-      <span className="usage-row__pct">{formatPct(util)}</span>
-      <span className="usage-row__reset">
-        {formatCountdown(props.window?.resetsAt, props.now)}后重置
-      </span>
     </div>
   );
 }

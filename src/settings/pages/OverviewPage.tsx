@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Button, Card, Empty, Table, Tag, Typography } from "antd";
+import { RightOutlined } from "@ant-design/icons";
 
-import type { AccountView, Snapshot, UsageWindow } from "../../api/types";
+import type { AccountView, Snapshot } from "../../api/types";
 import { Masked } from "../../components/Masked";
-import { LEVEL_COLOR } from "../../theme";
-import { effectiveUtil, formatPct, levelOf, planLabel } from "../../utils/format";
+import { planLabel } from "../../utils/format";
+import { Meter } from "../Meter";
 import type { PageKey } from "../nav";
 
 interface Props {
@@ -18,43 +20,53 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
   const cliActive = snap.accounts.find((a) => a.isActive);
   const desktopActive = snap.accounts.find((a) => a.id === d.currentId);
   const saved = new Set(d.snapshots.filter((s) => s.usable).map((s) => s.accountId));
+  const relogin = snap.accounts.filter((a) => a.needsRelogin).length;
   const name = (a: AccountView | undefined, fallback: string) =>
     a ? <Masked text={a.label} masked={privacy} revealable /> : fallback;
 
   if (snap.accounts.length === 0) {
     return (
-      <Empty description="还没有账号" style={{ padding: "48px 0" }}>
-        <Button type="primary" onClick={() => onNavigate("cli")}>
-          去添加
-        </Button>
-      </Empty>
+      <Card>
+        <Empty description="还没有账号，先添加一个吧" style={{ padding: "32px 0" }}>
+          <Button type="primary" onClick={() => onNavigate("cli")}>
+            去添加
+          </Button>
+        </Empty>
+      </Card>
     );
   }
 
   return (
     <div className="page">
-      <div className="overview__cards">
-        <Card size="small" title="CLI" extra={<a onClick={() => onNavigate("cli")}>管理</a>}>
-          <div className="overview__now">
-            {name(cliActive, snap.cliLoggedIn ? "未纳管账号" : "未登录")}
-          </div>
-          <Typography.Text type="secondary">
-            {snap.settings.mode === "auto" ? "全自动切换" : "半自动切换"}
-          </Typography.Text>
-        </Card>
-        <Card size="small" title="桌面端" extra={<a onClick={() => onNavigate("desktop")}>管理</a>}>
-          <div className="overview__now">
-            {d.supported ? name(desktopActive, d.loggedIn ? "未纳管账号" : "未登录") : "未检测到"}
-          </div>
-          <Typography.Text type="secondary">
-            {d.supported
+      <div className="stats">
+        <Stat
+          label="CLI 当前账号"
+          value={name(cliActive, snap.cliLoggedIn ? "未纳管账号" : "未登录")}
+          sub={snap.settings.mode === "auto" ? "全自动切换" : "半自动切换"}
+          onClick={() => onNavigate("cli")}
+        />
+        <Stat
+          label="桌面端当前账号"
+          value={
+            d.supported ? name(desktopActive, d.loggedIn ? "未纳管账号" : "未登录") : "未检测到"
+          }
+          sub={
+            d.supported
               ? `${d.running ? "运行中" : "未运行"} · ${saved.size} 个快照`
-              : "仅支持 Windows"}
-          </Typography.Text>
-        </Card>
+              : "仅支持 Windows"
+          }
+          onClick={() => onNavigate("desktop")}
+        />
+        <Stat
+          label="账号"
+          value={<span className="stat__num">{snap.accounts.length}</span>}
+          sub={relogin > 0 ? `${relogin} 个需重新登录` : "全部凭据正常"}
+          tone={relogin > 0 ? "danger" : undefined}
+          onClick={() => onNavigate("cli")}
+        />
       </div>
 
-      <Card size="small" title="全部账号">
+      <Card title="全部账号" styles={{ body: { paddingTop: 4 } }}>
         <Table<AccountView>
           rowKey="id"
           size="small"
@@ -64,48 +76,54 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
             {
               title: "账号",
               render: (_, a) => (
-                <>
-                  <Masked text={a.label} masked={privacy} revealable />{" "}
+                <span className="cell-account">
+                  <Masked text={a.label} masked={privacy} revealable />
                   <Tag variant="filled">{planLabel(a.plan)}</Tag>
-                </>
+                </span>
               ),
             },
             {
               title: "5 小时",
-              width: 80,
+              width: 130,
               render: (_, a) => (
-                <Pct w={a.usage?.fiveHour} threshold={snap.settings.fiveHourThreshold} now={now} />
+                <Meter
+                  window={a.usage?.fiveHour}
+                  threshold={snap.settings.fiveHourThreshold}
+                  now={now}
+                />
               ),
             },
             {
               title: "每周",
-              width: 80,
+              width: 130,
               render: (_, a) => (
-                <Pct w={a.usage?.sevenDay} threshold={snap.settings.sevenDayThreshold} now={now} />
+                <Meter
+                  window={a.usage?.sevenDay}
+                  threshold={snap.settings.sevenDayThreshold}
+                  now={now}
+                />
               ),
             },
             {
               title: "CLI",
-              width: 90,
+              width: 100,
               render: (_, a) =>
                 a.needsRelogin ? (
                   <Tag variant="filled" color="error">
                     需重新登录
                   </Tag>
                 ) : a.isActive ? (
-                  <Tag variant="filled" color="cyan">
-                    当前
-                  </Tag>
-                ) : null,
+                  <span className="badge-live">当前</span>
+                ) : (
+                  <Typography.Text type="secondary">—</Typography.Text>
+                ),
             },
             {
               title: "桌面端",
-              width: 90,
+              width: 100,
               render: (_, a) =>
                 a.id === d.currentId ? (
-                  <Tag variant="filled" color="cyan">
-                    当前
-                  </Tag>
+                  <span className="badge-live">当前</span>
                 ) : saved.has(a.id) ? (
                   <Tag variant="filled">已保存</Tag>
                 ) : (
@@ -119,22 +137,23 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
   );
 }
 
-function Pct({
-  w,
-  threshold,
-  now,
-}: {
-  w: UsageWindow | null | undefined;
-  threshold: number;
-  now: number;
+function Stat(props: {
+  label: string;
+  value: ReactNode;
+  sub: string;
+  tone?: "danger";
+  onClick: () => void;
 }) {
-  const util = effectiveUtil(w, now);
   return (
-    <span
-      className="mono"
-      style={{ color: LEVEL_COLOR[levelOf(util, threshold)], fontWeight: 700 }}
-    >
-      {formatPct(util)}
-    </span>
+    <button type="button" className="stat" onClick={props.onClick}>
+      <span className="stat__label">
+        {props.label}
+        <RightOutlined className="stat__go" />
+      </span>
+      <span className="stat__value">{props.value}</span>
+      <span className={`stat__sub${props.tone ? ` stat__sub--${props.tone}` : ""}`}>
+        {props.sub}
+      </span>
+    </button>
   );
 }
