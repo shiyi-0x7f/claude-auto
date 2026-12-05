@@ -11,8 +11,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { LoginModal } from "./LoginModal";
 import type { PageKey } from "./nav";
 import { PageHead } from "./PageHead";
-import { CliPage } from "./pages/CliPage";
-import { DesktopPage } from "./pages/DesktopPage";
+import { AccountsPage } from "./pages/AccountsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RulesPanel } from "./RulesPanel";
 import { Sidebar } from "./Sidebar";
@@ -70,10 +69,8 @@ function PageView(props: {
   switch (page) {
     case "overview":
       return <OverviewPage snap={snap} now={now} onNavigate={props.onNavigate} />;
-    case "cli":
-      return <CliPage snap={snap} now={now} action={action} />;
-    case "desktop":
-      return <DesktopPage snap={snap} action={action} />;
+    case "accounts":
+      return <AccountsPage snap={snap} now={now} action={action} />;
     case "rules":
       return (
         <RulesPanel

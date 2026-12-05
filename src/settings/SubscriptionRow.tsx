@@ -1,14 +1,13 @@
 import { Button, DatePicker, Tooltip, Typography } from "antd";
-import { LoginOutlined, UndoOutlined } from "@ant-design/icons";
+import { UndoOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 
 import type { AccountView } from "../api/types";
-import { daysLeft, formatDate, RELOGIN_WARN_DAYS } from "../utils/format";
+import { daysLeft, formatDate } from "../utils/format";
 
 interface Props {
   account: AccountView;
   now: number;
-  onRelogin: () => void;
   /** null 恢复按月推算 */
   onSetRenewal: (at: number | null) => void;
 }
@@ -17,31 +16,13 @@ function remain(d: number): string {
   return d < 0 ? "已过期" : `剩 ${d} 天`;
 }
 
-/** 账号卡片的到期信息：登录有效期 + 订阅续费/到期日 */
-export function ExpiryRows({ account: a, now, onRelogin, onSetRenewal }: Props) {
-  const loginDays = a.refreshExpiresAt === null ? null : daysLeft(a.refreshExpiresAt, now);
-  const loginWarn = a.needsRelogin || (loginDays !== null && loginDays < RELOGIN_WARN_DAYS);
+/** 订阅续费/到期日（登录有效期见 CredentialRows 的 CLI 行） */
+export function SubscriptionRow({ account: a, now, onSetRenewal }: Props) {
   const renewal = a.renewal;
   const manual = renewal?.source === "manual";
 
   return (
     <div className="expiry">
-      <div className="expiry__row">
-        <span className="expiry__label">登录</span>
-        <Typography.Text className="expiry__value" type={loginWarn ? "danger" : "secondary"}>
-          {a.refreshExpiresAt === null || loginDays === null ? (
-            <Tooltip title="通过界面登录添加的账号，在下次刷新令牌后才会显示">有效期未知</Tooltip>
-          ) : (
-            `${formatDate(a.refreshExpiresAt)} 到期 · ${remain(loginDays)}`
-          )}
-        </Typography.Text>
-        {loginWarn && (
-          <Button size="small" type="link" icon={<LoginOutlined />} onClick={onRelogin}>
-            重新登录
-          </Button>
-        )}
-      </div>
-
       <div className="expiry__row">
         <span className="expiry__label">订阅</span>
         <Typography.Text className="expiry__value" type="secondary">

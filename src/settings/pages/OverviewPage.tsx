@@ -28,7 +28,7 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
     return (
       <Card>
         <Empty description="还没有账号，先添加一个吧" style={{ padding: "32px 0" }}>
-          <Button type="primary" onClick={() => onNavigate("cli")}>
+          <Button type="primary" onClick={() => onNavigate("accounts")}>
             去添加
           </Button>
         </Empty>
@@ -43,7 +43,7 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
           label="CLI 当前账号"
           value={name(cliActive, snap.cliLoggedIn ? "未纳管账号" : "未登录")}
           sub={snap.settings.mode === "auto" ? "全自动切换" : "半自动切换"}
-          onClick={() => onNavigate("cli")}
+          onClick={() => onNavigate("accounts")}
         />
         <Stat
           label="桌面端当前账号"
@@ -55,14 +55,14 @@ export function OverviewPage({ snap, now, onNavigate }: Props) {
               ? `${d.running ? "运行中" : "未运行"} · ${saved.size} 个快照`
               : "仅支持 Windows"
           }
-          onClick={() => onNavigate("desktop")}
+          onClick={() => onNavigate("accounts")}
         />
         <Stat
           label="账号"
           value={<span className="stat__num">{snap.accounts.length}</span>}
           sub={relogin > 0 ? `${relogin} 个需重新登录` : "全部凭据正常"}
           tone={relogin > 0 ? "danger" : undefined}
-          onClick={() => onNavigate("cli")}
+          onClick={() => onNavigate("accounts")}
         />
       </div>
 

@@ -1,47 +1,43 @@
-import { Button, Popconfirm, Space, Tag, Tooltip, Typography } from "antd";
-import { DeleteOutlined, DesktopOutlined, SwapOutlined, WarningOutlined } from "@ant-design/icons";
+import { Button, Popconfirm, Tag, Tooltip, Typography } from "antd";
+import { DeleteOutlined, SwapOutlined, WarningOutlined } from "@ant-design/icons";
 
 import type { AccountView, Settings } from "../api/types";
 import { Masked, useTimedReveal } from "../components/Masked";
 import { Mascot } from "../components/Mascot";
 import { formatTime, moodOf, planLabel } from "../utils/format";
-import { ExpiryRows } from "./ExpiryRows";
+import { CredentialRows, type DesktopCred, RESTART_WARNING } from "./CredentialRows";
 import { Meter } from "./Meter";
+import { SubscriptionRow } from "./SubscriptionRow";
 
 interface Props {
   account: AccountView;
   settings: Settings;
   now: number;
   busy: string | null;
-  onSwitch: () => void;
-  /** 同时切换桌面端；仅当该账号有可用桌面端快照且桌面端不是该账号时提供 */
-  onSwitchWithDesktop?: () => void;
+  desktop: DesktopCred;
+  onSwitchCli: () => void;
+  onSwitchDesktop: () => void;
+  /** CLI 与桌面端都能切到该账号时提供 */
+  onSwitchBoth?: () => void;
+  onCaptureDesktop: () => void;
+  onRemoveSnapshot: () => void;
   onRemove: () => void;
   onRename: (label: string) => void;
   onRelogin: () => void;
   onSetRenewal: (at: number | null) => void;
 }
 
-export function AccountCard({
-  account: a,
-  settings,
-  now,
-  busy,
-  onSwitch,
-  onSwitchWithDesktop,
-  onRemove,
-  onRename,
-  onRelogin,
-  onSetRenewal,
-}: Props) {
+export function AccountCard(props: Props) {
+  const { account: a, settings, now, busy, desktop, onSwitchBoth } = props;
   const mood = moodOf(a, settings, now);
   const { revealed, setRevealed } = useTimedReveal();
   const hidden = settings.privacyMode && !revealed;
+  const inUse = a.isActive || desktop.isCurrent;
   return (
-    <div className={`acc-card${a.isActive ? " acc-card--active" : ""}`}>
+    <div className={`acc-card${inUse ? " acc-card--active" : ""}`}>
       <div className="acc-card__head">
         <div className="acc-card__avatar">
-          <Mascot mood={mood} size={30} still={!a.isActive} />
+          <Mascot mood={mood} size={30} still={!inUse} />
         </div>
         <div className="acc-card__id">
           {hidden ? (
@@ -58,7 +54,7 @@ export function AccountCard({
               <Typography.Text
                 strong
                 className="acc-card__label"
-                editable={{ onChange: onRename, maxLength: 40, tooltip: "重命名" }}
+                editable={{ onChange: props.onRename, maxLength: 40, tooltip: "重命名" }}
               >
                 {a.label}
               </Typography.Text>
@@ -71,7 +67,6 @@ export function AccountCard({
           )}
         </div>
         <div className="acc-card__tags">
-          {a.isActive && <span className="badge-live">使用中</span>}
           <Tag variant="filled">{planLabel(a.plan)}</Tag>
         </div>
       </div>
@@ -91,7 +86,19 @@ export function AccountCard({
         />
       </div>
 
-      <ExpiryRows account={a} now={now} onRelogin={onRelogin} onSetRenewal={onSetRenewal} />
+      <CredentialRows
+        account={a}
+        now={now}
+        busy={busy}
+        desktop={desktop}
+        onSwitchCli={props.onSwitchCli}
+        onRelogin={props.onRelogin}
+        onSwitchDesktop={props.onSwitchDesktop}
+        onCaptureDesktop={props.onCaptureDesktop}
+        onRemoveSnapshot={props.onRemoveSnapshot}
+      />
+
+      <SubscriptionRow account={a} now={now} onSetRenewal={props.onSetRenewal} />
 
       {a.error && (
         <Typography.Paragraph
@@ -111,46 +118,33 @@ export function AccountCard({
         <div className="acc-card__actions">
           <Popconfirm
             title="移除该账号？"
-            description="只从本工具移除，不会登出 CLI。"
+            description="只从本工具移除（连同桌面端快照），不会登出 CLI 或桌面端。"
             okText="移除"
             cancelText="取消"
-            onConfirm={onRemove}
+            onConfirm={props.onRemove}
           >
-            <Tooltip title="移除">
-              <Button type="text" size="small" icon={<DeleteOutlined />} />
+            <Tooltip title="移除账号">
+              <Button type="text" size="small" icon={<DeleteOutlined />} aria-label="移除账号" />
             </Tooltip>
           </Popconfirm>
-          {!a.isActive && (
-            <Space.Compact size="small">
+          {onSwitchBoth && (
+            <Popconfirm
+              title="CLI 与桌面端都切换到该账号？"
+              description={RESTART_WARNING}
+              okText="都切换"
+              cancelText="取消"
+              onConfirm={onSwitchBoth}
+            >
               <Button
+                size="small"
                 type="primary"
                 icon={<SwapOutlined />}
-                loading={busy === `switch:${a.id}`}
-                disabled={busy !== null || a.needsRelogin}
-                onClick={onSwitch}
+                loading={busy === `switchBoth:${a.id}`}
+                disabled={busy !== null}
               >
-                切换到此账号
+                两端都切换
               </Button>
-              {onSwitchWithDesktop && (
-                <Popconfirm
-                  title="CLI 与桌面端一起切换？"
-                  description="需要退出并重启 Claude 桌面端，其中正在运行的 Claude Code 会话会被中断。"
-                  okText="一起切换"
-                  cancelText="取消"
-                  onConfirm={onSwitchWithDesktop}
-                >
-                  <Tooltip title="同时切换桌面端">
-                    <Button
-                      type="primary"
-                      icon={<DesktopOutlined />}
-                      loading={busy === `switchBoth:${a.id}`}
-                      disabled={busy !== null || a.needsRelogin}
-                      aria-label="同时切换桌面端"
-                    />
-                  </Tooltip>
-                </Popconfirm>
-              )}
-            </Space.Compact>
+            </Popconfirm>
           )}
         </div>
       </div>

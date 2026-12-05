@@ -1,8 +1,7 @@
 import { Button, Menu, Switch, Tooltip } from "antd";
 import {
   AppstoreOutlined,
-  CodeOutlined,
-  DesktopOutlined,
+  TeamOutlined,
   HistoryOutlined,
   ReloadOutlined,
   ThunderboltOutlined,
@@ -29,11 +28,10 @@ export function Sidebar({ snap, now, page, action, onNavigate }: Props) {
   const items = [
     { key: "overview", icon: <AppstoreOutlined />, label: "总览" },
     {
-      key: "cli",
-      icon: <CodeOutlined />,
-      label: <span className="nav-label">CLI 凭据{count(snap.accounts.length)}</span>,
+      key: "accounts",
+      icon: <TeamOutlined />,
+      label: <span className="nav-label">账号{count(snap.accounts.length)}</span>,
     },
-    { key: "desktop", icon: <DesktopOutlined />, label: "桌面端" },
     { key: "rules", icon: <ThunderboltOutlined />, label: "自动切换" },
     {
       key: "history",

@@ -545,20 +545,6 @@
   width: 118px;
 }
 
-/* ---------- 桌面端页 ---------- */
-
-.kv {
-  display: grid;
-  grid-template-columns: 80px minmax(0, 1fr);
-  row-gap: 10px;
-  align-items: center;
-  font-size: 13px;
-}
-
-.kv__k {
-  color: var(--text-3);
-}
-
 /* 桌面端切换倒计时：加粗边框 + 微脉冲，确保醒目 */
 .countdown.ant-alert {
   border-width: 2px;
@@ -580,4 +566,99 @@
   .countdown.ant-alert {
     animation: none;
   }
+}
+
+/* ---------- 账号卡片：凭据区 ---------- */
+
+.creds {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.cred {
+  display: grid;
+  grid-template-columns: 18px 46px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px 4px 12px;
+  font-size: 12.5px;
+}
+
+.cred + .cred {
+  border-top: 1px solid var(--border-soft);
+}
+
+.cred__icon {
+  color: var(--text-3);
+}
+
+.cred__name {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.cred__status .ant-tag {
+  margin: 0;
+}
+
+.cred__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cred__meta .ant-typography {
+  font-size: 12px;
+}
+
+.cred__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ---------- 账号页：桌面端状态条 ---------- */
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  font-size: 13px;
+}
+
+.strip__icon {
+  color: var(--text-3);
+}
+
+.strip__title {
+  font-weight: 600;
+}
+
+.strip__text {
+  min-width: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip__help {
+  color: var(--text-3);
+  cursor: help;
+}
+
+.strip__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
 }
