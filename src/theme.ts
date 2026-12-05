@@ -27,14 +27,6 @@ export const MOOD_GLOW: Record<Mood, [string, string]> = {
   confused: ["#94A3B8", "#475569"],
 };
 
-/** 终端风状态码 */
-export const MOOD_CODE: Record<Mood, string> = {
-  happy: "NOMINAL",
-  worried: "HIGH LOAD",
-  sleepy: "DEPLETED",
-  confused: "NO SIGNAL",
-};
-
 export const MOOD_TEXT: Record<Mood, string> = {
   happy: "额度充足",
   worried: "有点吃紧",
