@@ -9,13 +9,13 @@ use crate::error::{AppError, AppResult};
 use crate::fsutil::now_ms;
 use crate::state::SwitchRecord;
 
-async fn blocking<T: Send + 'static>(f: fn() -> AppResult<T>) -> AppResult<T> {
+pub(super) async fn blocking<T: Send + 'static>(f: fn() -> AppResult<T>) -> AppResult<T> {
     tokio::task::spawn_blocking(f)
         .await
         .map_err(|e| AppError::Invalid(format!("后台任务异常: {e}")))?
 }
 
-fn detect() -> AppResult<DesktopPaths> {
+pub(super) fn detect() -> AppResult<DesktopPaths> {
     DesktopPaths::from_env()
         .ok_or_else(|| AppError::NotFound("Claude 桌面端数据目录（目前仅支持 Windows）".into()))
 }
@@ -44,7 +44,7 @@ impl Service {
     }
 
     /// 桌面端当前登录账号在库中的 id。
-    fn desktop_account_id(&self, paths: &DesktopPaths) -> AppResult<Option<String>> {
+    pub(super) fn desktop_account_id(&self, paths: &DesktopPaths) -> AppResult<Option<String>> {
         let Some(uuid) = paths.current_account_uuid()? else {
             return Ok(None);
         };
@@ -86,6 +86,11 @@ impl Service {
 
     pub async fn desktop_switch(&self, to: &str) -> AppResult<()> {
         let _op = self.op.lock().await;
+        self.switch_desktop_locked(to, "桌面端 · 手动切换").await
+    }
+
+    /// 退出桌面端 → 换快照 → 重启。调用方须持有 `op` 锁。
+    pub(super) async fn switch_desktop_locked(&self, to: &str, trigger: &str) -> AppResult<()> {
         let paths = detect()?;
         let to_label = {
             let g = self.lock();
@@ -121,7 +126,7 @@ impl Service {
                 at: now_ms(),
                 from_label,
                 to_label: to_label.clone(),
-                trigger: "桌面端 · 手动切换".into(),
+                trigger: trigger.into(),
             });
         }
         tracing::info!(to = %to_label, "已切换桌面端账号");
@@ -132,7 +137,11 @@ impl Service {
 
     /// 桌面端已退出时：先收回当前账号的最新登录态（令牌会轮换），再还原目标快照。
     /// 返回原账号名（未纳管时为 None）。
-    fn swap_desktop_session(&self, paths: &DesktopPaths, to: &str) -> AppResult<Option<String>> {
+    pub(super) fn swap_desktop_session(
+        &self,
+        paths: &DesktopPaths,
+        to: &str,
+    ) -> AppResult<Option<String>> {
         let from = self.desktop_account_id(paths)?;
         let mut g = self.lock();
         if let Some(from) = from.as_deref().filter(|f| *f != to) {

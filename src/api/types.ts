@@ -43,6 +43,8 @@ export interface Settings {
   proxyUrl: string;
   /** 隐私模式：遮挡账号名（防录屏） */
   privacyMode: boolean;
+  /** 自动/半自动切换 CLI 时桌面端随之切换（需有可用快照；运行中倒计时提示后重启） */
+  desktopFollow: boolean;
 }
 
 export type Exhaustion = "fiveHour" | "sevenDay";
@@ -54,6 +56,16 @@ export interface PendingView {
   toLabel: string | null;
   reason: Exhaustion;
   reasonLabel: string;
+  /** 执行该建议时桌面端会随之切换 */
+  desktopFollows: boolean;
+}
+
+/** 倒计时中的桌面端切换 */
+export interface DesktopPendingView {
+  toId: string;
+  toLabel: string;
+  /** 到点执行的时间（毫秒时间戳） */
+  dueAt: number;
 }
 
 export interface SwitchRecord {
@@ -78,6 +90,7 @@ export interface Snapshot {
   lastError: string | null;
   lastPollAt: number | null;
   desktop: DesktopView;
+  desktopPending: DesktopPendingView | null;
 }
 
 export interface DesktopSnapshotView {

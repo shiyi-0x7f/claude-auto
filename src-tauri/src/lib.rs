@@ -83,8 +83,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     tauri::async_runtime::spawn(async move {
         loop {
+            svc.run_due_desktop().await;
             svc.poll().await;
-            let wait = svc.poll_interval();
+            // 有倒计时中的桌面端切换时提前醒来执行
+            let wait = svc
+                .desktop_due_in()
+                .map_or(svc.poll_interval(), |d| d.min(svc.poll_interval()));
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = svc.wake.notified() => {}
@@ -129,6 +133,8 @@ pub fn run() {
             commands::desktop_switch,
             commands::desktop_remove,
             commands::desktop_launch,
+            commands::desktop_pending_cancel,
+            commands::desktop_pending_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

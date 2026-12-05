@@ -56,6 +56,18 @@ export function RulesPanel({ settings, cliConfigDir, proxy, saving, onSave }: Pr
         </Typography.Paragraph>
       </Card>
 
+      <Card title="桌面端联动" size="small">
+        <Space align="center">
+          <Switch checked={draft.desktopFollow} onChange={(v) => set({ desktopFollow: v })} />
+          <span>自动 / 半自动切换时同时切换桌面端</span>
+        </Space>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+          目标账号保存过桌面端登录时生效。桌面端未运行则直接替换登录；运行中会先倒计时 30
+          秒，弹出本窗口并发送通知，期间可取消，到点后退出并重启桌面端（其中的 Claude Code
+          会话会中断）。手动切换时可在账号卡片上单独选择。
+        </Typography.Paragraph>
+      </Card>
+
       <Card title="触发阈值（已用百分比）" size="small">
         <ThresholdRow
           label="5 小时限额"

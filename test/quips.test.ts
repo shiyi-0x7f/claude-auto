@@ -20,6 +20,7 @@ const pending: PendingView = {
   toLabel: "bob@example.com",
   reason: "fiveHour",
   reasonLabel: "5 小时限额",
+  desktopFollows: false,
 };
 
 describe("quipsFor", () => {

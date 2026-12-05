@@ -102,3 +102,15 @@ pub async fn desktop_remove(svc: Svc<'_>, id: String) -> AppResult<()> {
 pub async fn desktop_launch(svc: Svc<'_>) -> AppResult<()> {
     svc.desktop_launch().await
 }
+
+/// 取消倒计时中的桌面端切换
+#[tauri::command]
+pub fn desktop_pending_cancel(svc: Svc<'_>) {
+    svc.desktop_pending_cancel();
+}
+
+/// 立即执行倒计时中的桌面端切换
+#[tauri::command]
+pub fn desktop_pending_now(svc: Svc<'_>) {
+    svc.desktop_pending_now();
+}

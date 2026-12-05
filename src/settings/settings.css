@@ -558,3 +558,26 @@
 .kv__k {
   color: var(--text-3);
 }
+
+/* 桌面端切换倒计时：加粗边框 + 微脉冲，确保醒目 */
+.countdown.ant-alert {
+  border-width: 2px;
+  animation: countdown-pulse 1.6s ease-in-out infinite;
+}
+
+.countdown .ant-alert-title {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes countdown-pulse {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown.ant-alert {
+    animation: none;
+  }
+}

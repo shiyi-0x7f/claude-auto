@@ -27,6 +27,8 @@ export const api = {
   desktopSwitch: (id: string) => invoke<void>("desktop_switch", { id }),
   desktopRemove: (id: string) => invoke<void>("desktop_remove", { id }),
   desktopLaunch: () => invoke<void>("desktop_launch"),
+  desktopPendingCancel: () => invoke<void>("desktop_pending_cancel"),
+  desktopPendingNow: () => invoke<void>("desktop_pending_now"),
 };
 
 export function onSnapshot(cb: (s: Snapshot) => void): Promise<UnlistenFn> {

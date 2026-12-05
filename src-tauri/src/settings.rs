@@ -38,6 +38,8 @@ pub struct Settings {
     pub proxy_url: String,
     /// 隐私模式：界面、托盘、通知中遮挡账号名（防录屏）
     pub privacy_mode: bool,
+    /// 自动/半自动切换 CLI 时，桌面端随之切换到同一账号（需有可用快照；运行中会倒计时提示后重启）
+    pub desktop_follow: bool,
 }
 
 impl Default for Settings {
@@ -50,6 +52,7 @@ impl Default for Settings {
             proxy_mode: ProxyMode::Cli,
             proxy_url: String::new(),
             privacy_mode: true,
+            desktop_follow: true,
         }
     }
 }

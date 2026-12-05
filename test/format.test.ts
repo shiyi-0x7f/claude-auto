@@ -19,6 +19,7 @@ const settings: Settings = {
   proxyMode: "cli",
   proxyUrl: "",
   privacyMode: true,
+  desktopFollow: true,
 };
 
 function account(fh: number, sd: number): AccountView {

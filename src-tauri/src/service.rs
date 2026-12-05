@@ -5,6 +5,7 @@
 
 mod cli_sync;
 mod desktop;
+mod desktop_follow;
 
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -270,17 +271,25 @@ impl Service {
             first
         };
         if first_time {
-            let (from, to) = {
+            let (from, to, follows) = {
                 let g = self.lock();
                 (
                     g.display(&g.label_of(&sugg.from_id)),
                     sugg.to_id.as_deref().map(|id| g.display(&g.label_of(id))),
+                    sugg.to_id
+                        .as_deref()
+                        .is_some_and(|id| g.desktop_will_follow(id)),
                 )
+            };
+            let desktop_note = if follows {
+                "（桌面端也会随之切换并重启）"
+            } else {
+                ""
             };
             match to {
                 Some(to) => self.notify(
                     &format!("{} 已达{}", from, sugg.reason.label()),
-                    &format!("建议切换到 {to}，打开 Claude Auto 或托盘菜单确认"),
+                    &format!("建议切换到 {to}{desktop_note}，打开 Claude Auto 或托盘菜单确认"),
                 ),
                 None => self.notify(
                     &format!("{} 已达{}", from, sugg.reason.label()),
@@ -335,30 +344,34 @@ impl Service {
         self.paths.write_oauth(&fresh)?;
         self.paths.write_account(target.oauth_account.as_ref())?;
 
-        let mut g = self.lock();
-        let from_label = from.as_deref().map(|id| g.label_of(id));
-        let shown = (
-            from_label
-                .as_deref()
-                .map_or_else(|| "未纳管账号".into(), |l| g.display(l)),
-            g.display(&target.label),
-        );
-        g.active_id = Some(to.to_string());
-        g.pending = None;
-        g.notified = None;
-        g.push_history(SwitchRecord {
-            at: now_ms(),
-            from_label,
-            to_label: target.label.clone(),
-            trigger: trigger.label(),
-        });
-        drop(g);
+        // 锁只在块内持有：后面的 follow_desktop 会 await，守卫不能跨越 await
+        let shown = {
+            let mut g = self.lock();
+            let from_label = from.as_deref().map(|id| g.label_of(id));
+            let shown = (
+                from_label
+                    .as_deref()
+                    .map_or_else(|| "未纳管账号".into(), |l| g.display(l)),
+                g.display(&target.label),
+            );
+            g.active_id = Some(to.to_string());
+            g.pending = None;
+            g.notified = None;
+            g.push_history(SwitchRecord {
+                at: now_ms(),
+                from_label,
+                to_label: target.label.clone(),
+                trigger: trigger.label(),
+            });
+            shown
+        };
         tracing::info!(to = %target.label, trigger = %trigger.label(), "已切换凭据");
         if !matches!(trigger, Trigger::Manual) {
             self.notify(
                 "已切换 Claude 账号",
                 &format!("{} → {}（{}）", shown.0, shown.1, trigger.label()),
             );
+            self.follow_desktop(to).await;
         }
         Ok(())
     }
@@ -435,6 +448,9 @@ impl Service {
             g.cli_identity = None;
             g.statuses.remove(id);
             g.desktop.store.remove(id)?;
+            if g.desktop_pending.as_ref().is_some_and(|p| p.to_id == id) {
+                g.desktop_pending = None;
+            }
             if g.active_id.as_deref() == Some(id) {
                 g.active_id = None;
             }

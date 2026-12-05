@@ -67,6 +67,13 @@ impl DesktopState {
     }
 }
 
+/// 随 CLI 切换而排定的桌面端切换（桌面端运行中时倒计时，期间可取消或立即执行）。
+#[derive(Debug, Clone)]
+pub struct DesktopPending {
+    pub to_id: String,
+    pub due_at: i64,
+}
+
 pub struct Inner {
     pub vault: Vault,
     pub settings: SettingsStore,
@@ -87,6 +94,7 @@ pub struct Inner {
     /// 账号库增删时清空
     pub cli_identity: Option<(String, Option<String>)>,
     pub desktop: DesktopState,
+    pub desktop_pending: Option<DesktopPending>,
 }
 
 impl Inner {
@@ -106,6 +114,7 @@ impl Inner {
             expiry_alerted: HashSet::new(),
             cli_identity: None,
             desktop: DesktopState::new(desktop),
+            desktop_pending: None,
         }
     }
 
@@ -123,6 +132,24 @@ impl Inner {
         } else {
             label.to_string()
         }
+    }
+
+    /// 桌面端当前登录账号在库中的 id（按轮询时读到的 uuid）。
+    pub fn desktop_current_id(&self) -> Option<String> {
+        let uuid = self.desktop.account_uuid.as_deref()?;
+        self.vault.find_by_uuid(uuid).map(|a| a.id.clone())
+    }
+
+    /// 切换到 `to` 时桌面端是否会随之切换：开启联动、有可用快照、桌面端当前不是该账号。
+    pub fn desktop_will_follow(&self, to: &str) -> bool {
+        let d = &self.desktop;
+        self.settings.value.desktop_follow
+            && d.paths.is_some()
+            && d.store
+                .metas
+                .get(to)
+                .is_some_and(|m| m.key_fingerprint == d.key)
+            && self.desktop_current_id().as_deref() != Some(to)
     }
 
     pub fn push_history(&mut self, rec: SwitchRecord) {
@@ -169,6 +196,10 @@ impl Inner {
                 to_label: p.to_id.as_deref().map(|id| self.label_of(id)),
                 reason: p.reason,
                 reason_label: p.reason.label().into(),
+                desktop_follows: p
+                    .to_id
+                    .as_deref()
+                    .is_some_and(|id| self.desktop_will_follow(id)),
             }),
             history: self.history.iter().cloned().collect(),
             login_url: self.login.as_ref().map(|s| s.url.clone()),
@@ -176,6 +207,11 @@ impl Inner {
             last_error: self.last_error.clone(),
             last_poll_at: self.last_poll_at,
             desktop: self.desktop_view(),
+            desktop_pending: self.desktop_pending.as_ref().map(|p| DesktopPendingView {
+                to_id: p.to_id.clone(),
+                to_label: self.label_of(&p.to_id),
+                due_at: p.due_at,
+            }),
         }
     }
 
@@ -198,11 +234,7 @@ impl Inner {
             data_dir: d.paths.as_ref().map(|p| p.data_dir.display().to_string()),
             running: d.running,
             logged_in: d.account_uuid.is_some(),
-            current_id: d
-                .account_uuid
-                .as_deref()
-                .and_then(|u| self.vault.find_by_uuid(u))
-                .map(|a| a.id.clone()),
+            current_id: self.desktop_current_id(),
             snapshots,
         }
     }
@@ -243,6 +275,16 @@ pub struct PendingView {
     pub to_label: Option<String>,
     pub reason: Exhaustion,
     pub reason_label: String,
+    /// 执行该建议时桌面端会随之切换
+    pub desktop_follows: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopPendingView {
+    pub to_id: String,
+    pub to_label: String,
+    pub due_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -262,6 +304,8 @@ pub struct Snapshot {
     pub last_error: Option<String>,
     pub last_poll_at: Option<i64>,
     pub desktop: DesktopView,
+    /// 倒计时中的桌面端切换
+    pub desktop_pending: Option<DesktopPendingView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -284,4 +328,65 @@ pub struct DesktopView {
     /// 桌面端当前登录账号在库中的 id；未登录或未纳管时为 None
     pub current_id: Option<String>,
     pub snapshots: Vec<DesktopSnapshotView>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desktop::store::SnapshotMeta;
+    use serde_json::json;
+
+    /// a 为桌面端当前账号，b 有可用快照
+    fn setup() -> (tempfile::TempDir, Inner, String, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::load(dir.path()).unwrap();
+        let tokens = |rt: &str| json!({"accessToken": "a", "refreshToken": rt});
+        let a = vault
+            .upsert(tokens("ra"), Some(json!({"accountUuid": "ua"})))
+            .unwrap();
+        let b = vault
+            .upsert(tokens("rb"), Some(json!({"accountUuid": "ub"})))
+            .unwrap();
+        let mut inner = Inner::new(
+            vault,
+            SettingsStore::load(dir.path()).unwrap(),
+            SnapshotStore::load(dir.path()),
+        );
+        inner.desktop.paths = Some(DesktopPaths {
+            data_dir: dir.path().to_path_buf(),
+        });
+        inner.desktop.key = Some("k".into());
+        inner.desktop.account_uuid = Some("ua".into());
+        inner.desktop.store.metas.insert(
+            b.clone(),
+            SnapshotMeta {
+                account_uuid: "ub".into(),
+                captured_at: 1,
+                key_fingerprint: Some("k".into()),
+                config: Default::default(),
+            },
+        );
+        (dir, inner, a, b)
+    }
+
+    #[test]
+    fn desktop_follows_only_with_usable_snapshot() {
+        let (_d, mut g, a, b) = setup();
+        assert!(g.desktop_will_follow(&b));
+        // 已是桌面端当前账号 / 没有快照
+        assert!(!g.desktop_will_follow(&a));
+        // 快照密钥与当前数据目录不符
+        g.desktop.key = Some("other".into());
+        assert!(!g.desktop_will_follow(&b));
+    }
+
+    #[test]
+    fn desktop_follow_respects_setting_and_support() {
+        let (_d, mut g, _a, b) = setup();
+        g.settings.value.desktop_follow = false;
+        assert!(!g.desktop_will_follow(&b));
+        g.settings.value.desktop_follow = true;
+        g.desktop.paths = None;
+        assert!(!g.desktop_will_follow(&b));
+    }
 }
