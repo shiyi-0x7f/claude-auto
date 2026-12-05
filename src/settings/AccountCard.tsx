@@ -1,5 +1,5 @@
-import { Button, Popconfirm, Tag, Tooltip, Typography } from "antd";
-import { DeleteOutlined, SwapOutlined, WarningOutlined } from "@ant-design/icons";
+import { Button, Popconfirm, Space, Tag, Tooltip, Typography } from "antd";
+import { DeleteOutlined, DesktopOutlined, SwapOutlined, WarningOutlined } from "@ant-design/icons";
 
 import type { AccountView, Settings } from "../api/types";
 import { Masked, useTimedReveal } from "../components/Masked";
@@ -14,6 +14,8 @@ interface Props {
   now: number;
   busy: string | null;
   onSwitch: () => void;
+  /** 同时切换桌面端；仅当该账号有可用桌面端快照且桌面端不是该账号时提供 */
+  onSwitchWithDesktop?: () => void;
   onRemove: () => void;
   onRename: (label: string) => void;
   onRelogin: () => void;
@@ -26,6 +28,7 @@ export function AccountCard({
   now,
   busy,
   onSwitch,
+  onSwitchWithDesktop,
   onRemove,
   onRename,
   onRelogin,
@@ -118,16 +121,36 @@ export function AccountCard({
             </Tooltip>
           </Popconfirm>
           {!a.isActive && (
-            <Button
-              size="small"
-              type="primary"
-              icon={<SwapOutlined />}
-              loading={busy === `switch:${a.id}`}
-              disabled={busy !== null || a.needsRelogin}
-              onClick={onSwitch}
-            >
-              切换到此账号
-            </Button>
+            <Space.Compact size="small">
+              <Button
+                type="primary"
+                icon={<SwapOutlined />}
+                loading={busy === `switch:${a.id}`}
+                disabled={busy !== null || a.needsRelogin}
+                onClick={onSwitch}
+              >
+                切换到此账号
+              </Button>
+              {onSwitchWithDesktop && (
+                <Popconfirm
+                  title="CLI 与桌面端一起切换？"
+                  description="需要退出并重启 Claude 桌面端，其中正在运行的 Claude Code 会话会被中断。"
+                  okText="一起切换"
+                  cancelText="取消"
+                  onConfirm={onSwitchWithDesktop}
+                >
+                  <Tooltip title="同时切换桌面端">
+                    <Button
+                      type="primary"
+                      icon={<DesktopOutlined />}
+                      loading={busy === `switchBoth:${a.id}`}
+                      disabled={busy !== null || a.needsRelogin}
+                      aria-label="同时切换桌面端"
+                    />
+                  </Tooltip>
+                </Popconfirm>
+              )}
+            </Space.Compact>
           )}
         </div>
       </div>
