@@ -28,7 +28,13 @@ Claude 的 refresh token 是**轮换式**的：用一次就发新的，旧的作
 - **非激活账号**的令牌归**本工具**所有：剩余有效期 < 10 分钟时由本工具刷新并落库（`service::ensure_fresh`）。
 - 切换时先同步收回旧账号令牌，再写入新账号的 `claudeAiOauth` 和 `oauthAccount`。写入用「临时文件 + rename」的原子写，并保留文件中其他键（如 `mcpOAuth`）。CLI 会检测凭据文件 mtime 变化并重新加载，正在运行的会话也会切过去。
 
-账号识别：优先比 `oauthAccount.accountUuid`，缺失时退回比 refresh token。
+账号识别（`service/cli_sync.rs`）：**以令牌为准，不信任 `.claude.json`**。两个文件可能被切换后仍在运行的旧 CLI 进程写成不同账号（令牌属于 A、`oauthAccount` 却是 B），曾导致 A 的令牌覆盖 B 的条目。
+
+1. CLI 的 refresh token 与库中**唯一**一个账号相同 → 即该账号；
+2. 否则用该令牌请求 profile，按 `account.uuid` 匹配库中账号（结果按 refresh token 缓存，账号库增删时清空）；
+3. profile 失败 → 本轮不写库、不改激活账号。`oauthAccount` 仅在 uuid 一致时同步。
+
+「导入当前账号」同样用 profile 生成 `oauthAccount`。若库中非激活账号与他人持有相同 refresh token（历史错写所致），轮询不查询、不刷新它，直接标记需重新登录。
 
 ## 切换策略（policy.rs）
 

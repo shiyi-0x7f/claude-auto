@@ -57,6 +57,9 @@ pub struct Inner {
     pub last_poll_at: Option<i64>,
     /// 已发过的到期提醒键，避免每轮轮询重复通知
     pub expiry_alerted: HashSet<String>,
+    /// 最近一次经 profile 校验的 CLI 身份：(refresh token, 库中账号 id)，避免对同一令牌反复请求；
+    /// 账号库增删时清空
+    pub cli_identity: Option<(String, Option<String>)>,
 }
 
 impl Inner {
@@ -74,6 +77,7 @@ impl Inner {
             last_error: None,
             last_poll_at: None,
             expiry_alerted: HashSet::new(),
+            cli_identity: None,
         }
     }
 

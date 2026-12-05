@@ -3,6 +3,8 @@
 //! 锁约定：`op` 串行化所有改动类操作（轮询/切换/导入），网络请求期间持有它但不持有 `inner`；
 //! `inner` 只做短暂的内存读写，前端读快照不会被网络阻塞。
 
+mod cli_sync;
+
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -11,7 +13,7 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Notify;
 
-use crate::anthropic::{Client, Usage};
+use crate::anthropic::{self, Client, Usage};
 use crate::cli_files::{oauth, CliPaths};
 use crate::error::{AppError, AppResult};
 use crate::fsutil::now_ms;
@@ -118,42 +120,6 @@ impl Service {
         }
     }
 
-    /// 读取 CLI 当前凭据，确定激活账号，并把 CLI 刷新后的令牌同步回库。
-    fn sync_from_cli(&self) -> AppResult<()> {
-        let cli_oauth = self.paths.read_oauth()?;
-        let cli_account = self.paths.read_account()?;
-        let mut g = self.lock();
-        g.cli_logged_in = cli_oauth.is_some();
-        let Some(cli_oauth) = cli_oauth else {
-            g.active_id = None;
-            return Ok(());
-        };
-        let Some(id) = g
-            .vault
-            .find_matching(&cli_oauth, cli_account.as_ref())
-            .map(|a| a.id.clone())
-        else {
-            g.active_id = None;
-            return Ok(());
-        };
-        let acc = g.vault.get_mut(&id)?;
-        let mut changed = false;
-        if acc.oauth != cli_oauth {
-            acc.oauth = cli_oauth;
-            changed = true;
-        }
-        if cli_account.is_some() && acc.oauth_account != cli_account {
-            acc.oauth_account = cli_account;
-            changed = true;
-        }
-        if changed {
-            g.vault.save()?;
-            tracing::info!("已同步 CLI 刷新后的凭据到账号库");
-        }
-        g.active_id = Some(id);
-        Ok(())
-    }
-
     /// 非激活账号：令牌临近过期时刷新并落库。激活账号的令牌归 CLI 所有，绝不在此刷新。
     async fn ensure_fresh(&self, id: &str, current: &Value) -> AppResult<Value> {
         let expires = oauth::expires_at(current).unwrap_or(0);
@@ -189,8 +155,8 @@ impl Service {
     }
 
     async fn poll_locked(&self) -> AppResult<()> {
-        self.sync_from_cli()?;
-        let jobs: Vec<(String, Value, bool)> = {
+        self.sync_from_cli().await?;
+        let jobs: Vec<(String, Value, bool, bool)> = {
             let g = self.lock();
             g.vault
                 .data
@@ -201,12 +167,21 @@ impl Service {
                         a.id.clone(),
                         a.oauth.clone(),
                         g.active_id.as_deref() == Some(&a.id),
+                        g.vault.shares_refresh_token(&a.id),
                     )
                 })
                 .collect()
         };
-        for (id, oauth_value, is_active) in jobs {
-            let result = self.query_one(&id, &oauth_value, is_active).await;
+        for (id, oauth_value, is_active, duplicated) in jobs {
+            // 非激活账号持有与他人相同的令牌：凭据曾被错写，查到的不是它的额度；
+            // 更不能替它刷新（会轮换掉真正持有者的令牌），只能重新登录
+            let result = if duplicated && !is_active {
+                Err(AppError::Auth(
+                    "凭据与其他账号重复（曾被错误覆盖），请重新登录".into(),
+                ))
+            } else {
+                self.query_one(&id, &oauth_value, is_active).await
+            };
             let mut g = self.lock();
             let st = g.statuses.entry(id.clone()).or_default();
             st.checked_at = Some(now_ms());
@@ -338,7 +313,7 @@ impl Service {
 
     async fn switch_locked(&self, to: &str, trigger: Trigger) -> AppResult<()> {
         // 先把 CLI 里正在用的令牌（可能刚被 CLI 刷新过）收回库里，再交出新账号
-        self.sync_from_cli()?;
+        self.sync_from_cli().await?;
         let (from, target) = {
             let g = self.lock();
             if g.active_id.as_deref() == Some(to) {
@@ -385,14 +360,19 @@ impl Service {
             .paths
             .read_oauth()?
             .ok_or_else(|| AppError::NotFound("CLI 当前未登录 Claude 订阅账号".into()))?;
-        let account = self.paths.read_account()?;
+        // 账号身份以令牌的 profile 为准，不读 .claude.json（可能与凭据文件不一致）
+        let token = oauth::access_token(&oauth_value)
+            .ok_or_else(|| AppError::Auth("CLI 凭据缺少 accessToken".into()))?;
+        let profile = self.client().fetch_profile(token).await?;
+        let account = anthropic::build_account(&profile);
         let id = {
             let mut g = self.lock();
-            let id = g.vault.upsert(oauth_value, account)?;
+            let id = g.vault.upsert(oauth_value, Some(account))?;
             g.vault.save()?;
+            g.cli_identity = None;
             id
         };
-        self.sync_from_cli()?;
+        self.sync_from_cli().await?;
         self.emit();
         self.wake.notify_one();
         Ok(id)
@@ -427,6 +407,7 @@ impl Service {
             let id = g.vault.upsert(oauth_value, Some(account))?;
             g.vault.save()?;
             g.login = None;
+            g.cli_identity = None;
             g.label_of(&id)
         };
         tracing::info!(account = %label, "已通过界面登录添加账号");
@@ -441,6 +422,7 @@ impl Service {
             let mut g = self.lock();
             g.vault.remove(id)?;
             g.vault.save()?;
+            g.cli_identity = None;
             g.statuses.remove(id);
             if g.active_id.as_deref() == Some(id) {
                 g.active_id = None;

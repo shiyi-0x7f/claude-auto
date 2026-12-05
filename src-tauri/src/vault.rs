@@ -92,15 +92,34 @@ impl Vault {
             .ok_or_else(|| AppError::NotFound(format!("账号 {id}")))
     }
 
-    pub fn find_matching(
-        &self,
-        cli_oauth: &Value,
-        cli_account: Option<&Value>,
-    ) -> Option<&Account> {
+    /// 按 refresh token 精确查找；多个账号持有同一令牌（库已损坏）时视为无法判定。
+    pub fn find_by_refresh_token(&self, refresh_token: &str) -> Option<&Account> {
+        let mut hits = self
+            .data
+            .accounts
+            .iter()
+            .filter(|a| oauth::refresh_token(&a.oauth) == Some(refresh_token));
+        let first = hits.next()?;
+        hits.next().is_none().then_some(first)
+    }
+
+    pub fn find_by_uuid(&self, uuid: &str) -> Option<&Account> {
         self.data
             .accounts
             .iter()
-            .find(|a| a.matches(cli_oauth, cli_account))
+            .find(|a| a.oauth_account.as_ref().and_then(account::uuid) == Some(uuid))
+    }
+
+    /// 该账号的 refresh token 是否与库中其他账号相同（说明凭据曾被错写，需重新登录）。
+    pub fn shares_refresh_token(&self, id: &str) -> bool {
+        let Ok(me) = self.get(id) else { return false };
+        let Some(rt) = oauth::refresh_token(&me.oauth) else {
+            return false;
+        };
+        self.data
+            .accounts
+            .iter()
+            .any(|a| a.id != id && oauth::refresh_token(&a.oauth) == Some(rt))
     }
 
     /// 新增或更新（同一账号重复导入时覆盖凭据），返回账号 id。
@@ -176,9 +195,37 @@ mod tests {
     fn matches_falls_back_to_refresh_token() {
         let dir = tempfile::tempdir().unwrap();
         let mut v = Vault::load(dir.path()).unwrap();
-        v.upsert(tokens("r1"), None).unwrap();
-        assert!(v.find_matching(&tokens("r1"), None).is_some());
-        assert!(v.find_matching(&tokens("other"), None).is_none());
+        let id = v.upsert(tokens("r1"), None).unwrap();
+        // 无 accountUuid 时按 refresh token 去重
+        assert_eq!(v.upsert(tokens("r1"), None).unwrap(), id);
+        assert_ne!(v.upsert(tokens("other"), None).unwrap(), id);
+    }
+
+    #[test]
+    fn find_by_refresh_token_requires_unique_hit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = Vault::load(dir.path()).unwrap();
+        let a = v
+            .upsert(tokens("r1"), Some(json!({"accountUuid": "u1"})))
+            .unwrap();
+        let b = v
+            .upsert(tokens("r2"), Some(json!({"accountUuid": "u2"})))
+            .unwrap();
+        assert_eq!(
+            v.find_by_refresh_token("r1").map(|x| x.id.as_str()),
+            Some(a.as_str())
+        );
+        assert!(v.find_by_refresh_token("nope").is_none());
+        assert!(!v.shares_refresh_token(&b));
+
+        // 模拟损坏：b 被写成了 a 的令牌
+        v.get_mut(&b).unwrap().oauth = tokens("r1");
+        assert!(v.find_by_refresh_token("r1").is_none());
+        assert!(v.shares_refresh_token(&a) && v.shares_refresh_token(&b));
+        assert_eq!(
+            v.find_by_uuid("u2").map(|x| x.id.as_str()),
+            Some(b.as_str())
+        );
     }
 
     #[test]
