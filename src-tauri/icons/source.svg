@@ -1,17 +1,64 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Claude Auto 图标：白色圆角底 + 像素小宠物（与挂件同款）+ 两段互追的切换箭头 -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F4A27C"/>
-      <stop offset="1" stop-color="#D9774F"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F1F3F7"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.55" r="0.5">
+      <stop offset="0" stop-color="#D97757" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#D97757" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arcA" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#06B6D4"/>
+      <stop offset="1" stop-color="#10C9A0"/>
+    </linearGradient>
+    <linearGradient id="arcB" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#FFB020"/>
+      <stop offset="1" stop-color="#FF8A3D"/>
     </linearGradient>
   </defs>
-  <rect x="16" y="16" width="480" height="480" rx="120" fill="#1F1B18"/>
-  <path d="M256 92c92 0 158 64 158 152 0 96-70 176-158 176S98 340 98 244c0-88 66-152 158-152z" fill="url(#g)"/>
-  <ellipse cx="204" cy="244" rx="22" ry="30" fill="#1F1B18"/>
-  <ellipse cx="308" cy="244" rx="22" ry="30" fill="#1F1B18"/>
-  <ellipse cx="212" cy="234" rx="7" ry="9" fill="#fff"/>
-  <ellipse cx="316" cy="234" rx="7" ry="9" fill="#fff"/>
-  <path d="M226 312q30 26 60 0" stroke="#1F1B18" stroke-width="14" stroke-linecap="round" fill="none"/>
-  <circle cx="168" cy="296" r="18" fill="#F7C1A8" opacity=".7"/>
-  <circle cx="344" cy="296" r="18" fill="#F7C1A8" opacity=".7"/>
+
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="110.5" fill="none" stroke="#1D2433" stroke-opacity=".08" stroke-width="3"/>
+  <circle cx="256" cy="268" r="170" fill="url(#halo)"/>
+
+  <!-- 切换箭头：上弧（青）顺时针向右，下弧（琥珀）顺时针向左 -->
+  <g stroke-width="30" stroke-linecap="round" fill="none">
+    <path d="M71.8 189 A196 196 0 0 1 417 150" stroke="url(#arcA)"/>
+    <path d="M440.2 323 A196 196 0 0 1 95 360" stroke="url(#arcB)"/>
+  </g>
+  <path d="M452 136 L448 196 L398 166 Z" fill="#10C9A0" stroke="#10C9A0" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M60 376 L64 316 L114 346 Z" fill="#FF8A3D" stroke="#FF8A3D" stroke-width="10" stroke-linejoin="round"/>
+
+  <!-- 星芒头饰 -->
+  <g stroke="#D97757" stroke-width="13" stroke-linecap="round" transform="translate(256 158)">
+    <line x1="0" y1="0" x2="0" y2="-30"/>
+    <line x1="0" y1="0" x2="0" y2="30"/>
+    <line x1="0" y1="0" x2="-30" y2="0"/>
+    <line x1="0" y1="0" x2="30" y2="0"/>
+    <line x1="0" y1="0" x2="-19" y2="-19"/>
+    <line x1="0" y1="0" x2="19" y2="-19"/>
+    <line x1="0" y1="0" x2="-19" y2="19"/>
+    <line x1="0" y1="0" x2="19" y2="19"/>
+  </g>
+
+  <!-- 像素小宠物：14×8 格，每格 20 -->
+  <g shape-rendering="crispEdges" transform="translate(116 206)">
+    <!-- 腿 -->
+    <rect x="60" y="120" width="20" height="40" fill="#B65A3C"/>
+    <rect x="100" y="120" width="20" height="40" fill="#B65A3C"/>
+    <rect x="160" y="120" width="20" height="40" fill="#B65A3C"/>
+    <rect x="200" y="120" width="20" height="40" fill="#B65A3C"/>
+    <!-- 手臂 -->
+    <rect x="0" y="40" width="40" height="40" fill="#D97757"/>
+    <rect x="240" y="40" width="40" height="40" fill="#D97757"/>
+    <!-- 身体 + 高光 + 阴影 -->
+    <rect x="40" y="0" width="200" height="120" fill="#D97757"/>
+    <rect x="60" y="0" width="160" height="20" fill="#EC9A7A"/>
+    <rect x="40" y="100" width="200" height="20" fill="#B65A3C"/>
+    <!-- 眼睛 -->
+    <rect x="80" y="20" width="20" height="40" fill="#1B1210"/>
+    <rect x="180" y="20" width="20" height="40" fill="#1B1210"/>
+  </g>
 </svg>

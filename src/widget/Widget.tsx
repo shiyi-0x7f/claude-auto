@@ -6,7 +6,7 @@ import { api } from "../api/commands";
 import type { AccountView, Settings, UsageWindow } from "../api/types";
 import { Mascot } from "../components/Mascot";
 import { useAction, useNow, useSnapshot } from "../hooks/useSnapshot";
-import { LEVEL_COLOR, MOOD_CODE, MOOD_GLOW, MOOD_TEXT } from "../theme";
+import { LEVEL_COLOR, MOOD_GLOW, MOOD_TEXT } from "../theme";
 import {
   effectiveUtil,
   formatCountdownCompact,
@@ -18,9 +18,9 @@ import {
   shortLabel,
 } from "../utils/format";
 import { quipsFor } from "./quips";
+import { useEdgeDock } from "./useEdgeDock";
 import "./widget.css";
 
-const SEGMENTS = 18;
 const TYPE_MS = 70;
 const LINE_HOLD_MS = 6000;
 
@@ -43,6 +43,7 @@ function useTypewriter(lines: string[]): string {
   return [...line].slice(0, tick % perLine).join("");
 }
 
+/** 胶囊挂件：左侧宠物 + 账号名，右侧 5h / 7d 两条剩余额度，气泡浮在上方。 */
 export function Widget() {
   const snap = useSnapshot();
   const now = useNow(15_000);
@@ -64,31 +65,48 @@ export function Widget() {
     loginExpiringDays: minLoginDays(snap?.accounts ?? [], now),
   });
   const typed = useTypewriter(error ? [`ERR ${error.code}`, error.message] : lines);
+  const dock = useEdgeDock(error !== null);
 
   if (!snap || !settings) return <div className="stage" />;
   const privacy = settings.privacyMode;
   const pending = snap.pending;
-  const [glow, alt] = MOOD_GLOW[mood];
   const name = (label: string) => (privacy ? shortLabel(label) : label);
   // 气泡默认隐藏：悬停时显示（CSS），点击宠物固定；出错时自动显示
   const bubbleOn = pinned || error !== null;
+  const accountName = active ? name(active.label) : snap.cliLoggedIn ? "未纳管" : "未登录";
+  const fiveLevel = levelOf(fhUtil, settings.fiveHourThreshold);
+  const classes = [
+    "stage",
+    `stage--${mood}`,
+    bubbleOn && "stage--bubble",
+    pending?.toId && "stage--pending",
+    dock.edge && `stage--dock-${dock.edge}`,
+    dock.collapsed && "stage--collapsed",
+  ];
 
   return (
     <div
-      className={`stage stage--${mood}${bubbleOn ? " stage--bubble" : ""}`}
-      style={{ ["--glow" as string]: glow, ["--alt" as string]: alt }}
+      className={classes.filter(Boolean).join(" ")}
+      style={{ ["--mood" as string]: MOOD_GLOW[mood][0] }}
       onMouseDown={onDragStart}
+      onMouseEnter={dock.onMouseEnter}
+      onMouseLeave={dock.onMouseLeave}
       onDoubleClick={() => void api.openMain()}
     >
+      {/* 贴边收起时露出的把手：心情色点 + 5h 剩余 */}
       <div
-        className="pet"
-        title={pinned ? "点击收起对话" : "点击固定对话"}
-        onClick={() => setPinned((v) => !v)}
+        className="handle"
+        style={{
+          ["--c" as string]: LEVEL_COLOR[fiveLevel],
+          ["--v" as string]: `${fhUtil === null ? 0 : Math.max(100 - fhUtil, 0)}%`,
+        }}
       >
-        <Mascot mood={mood} size={92} />
+        <i className="handle__dot" />
+        <span className="handle__track">
+          <i />
+        </span>
       </div>
 
-      <i className={`bubble-tail${error ? " bubble-tail--error" : ""}`} />
       <div
         className={`bubble${error ? " bubble--error" : ""}`}
         onClick={error ? clearError : undefined}
@@ -98,51 +116,51 @@ export function Widget() {
         <i className="bubble__caret" />
       </div>
 
-      <div className="panel-shadow" />
-      <div className="panel">
-        <div className="panel__inner">
-          <div className="panel__head">
-            <span
-              className="panel__name"
-              title={privacy ? undefined : (active?.email ?? undefined)}
-            >
-              <span className="panel__proto">claude://</span>
-              {active ? name(active.label) : snap.cliLoggedIn ? "unmanaged" : "offline"}
-            </span>
-            {active && <span className="panel__badge">{planLabel(active.plan).toUpperCase()}</span>}
+      <div className="pill">
+        <div className="who">
+          <div
+            className="pet"
+            title={pinned ? "点击收起对话" : "点击固定对话"}
+            onClick={() => setPinned((v) => !v)}
+          >
+            <Mascot mood={mood} size={58} />
           </div>
+          <span className="who__name" title={privacy ? undefined : (active?.email ?? undefined)}>
+            {accountName}
+          </span>
+        </div>
 
-          <Bar
-            icon="heart"
-            label="5H"
-            window={active?.usage?.fiveHour}
-            threshold={settings.fiveHourThreshold}
-            now={now}
-          />
-          <Bar
-            icon="bolt"
-            label="7D"
-            window={active?.usage?.sevenDay}
-            threshold={settings.sevenDayThreshold}
-            now={now}
-          />
-
-          <div className="panel__foot">
+        <div className="info">
+          <div className="info__head">
+            {active && <span className="plan">{planLabel(active.plan).toUpperCase()}</span>}
+            {/* 耗尽时额度条已说明一切，不再重复文字 */}
+            {mood !== "sleepy" && <span className="status">{MOOD_TEXT[mood]}</span>}
+            <span className="spacer" />
             {pending?.toId ? (
               <button
                 className="swap"
                 disabled={busy !== null}
+                title={`切换到 ${name(pending.toLabel ?? "")}`}
                 onClick={() => void run("apply", api.applyPending)}
               >
-                {busy === "apply" ? "SWAPPING…" : <>⇄ 换人上场 {name(pending.toLabel ?? "")}</>}
+                {busy === "apply" ? "切换中…" : <>⇄ {name(pending.toLabel ?? "")}</>}
               </button>
             ) : (
-              <>
-                <Party accounts={snap.accounts} settings={settings} now={now} />
-                <span className="panel__code">[{MOOD_CODE[mood]}]</span>
-              </>
+              <Party accounts={snap.accounts} settings={settings} now={now} />
             )}
           </div>
+          <Meter
+            label="5h"
+            window={active?.usage?.fiveHour}
+            threshold={settings.fiveHourThreshold}
+            now={now}
+          />
+          <Meter
+            label="7d"
+            window={active?.usage?.sevenDay}
+            threshold={settings.sevenDayThreshold}
+            now={now}
+          />
         </div>
       </div>
 
@@ -161,29 +179,8 @@ export function Widget() {
   );
 }
 
-/** 像素小图标（7×7 位图） */
-const ICONS: Record<"heart" | "bolt", string[]> = {
-  heart: ["0000000", "0110110", "1111111", "1111111", "0111110", "0011100", "0001000"],
-  bolt: ["0000110", "0001100", "0011000", "0111110", "0001100", "0011000", "0110000"],
-};
-
-function PixelIcon({ name, color }: { name: "heart" | "bolt"; color: string }) {
-  return (
-    <svg className="pixicon" viewBox="0 0 7 7" width={14} height={14} shapeRendering="crispEdges">
-      {ICONS[name].flatMap((row, r) =>
-        [...row].map((b, c) =>
-          b === "1" ? (
-            <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill={color} />
-          ) : null,
-        ),
-      )}
-    </svg>
-  );
-}
-
-/** 游戏血条：显示「剩余」额度，用得越多越短 */
-function Bar(props: {
-  icon: "heart" | "bolt";
+/** 一条额度：显示「剩余」，用得越多越短 */
+function Meter(props: {
   label: string;
   window: UsageWindow | null | undefined;
   threshold: number;
@@ -191,20 +188,16 @@ function Bar(props: {
 }) {
   const util = effectiveUtil(props.window, props.now);
   const left = util === null ? null : Math.max(100 - util, 0);
-  const color = LEVEL_COLOR[levelOf(util, props.threshold)];
-  const lit = left === null ? 0 : Math.ceil((left / 100) * SEGMENTS);
+  const level = levelOf(util, props.threshold);
   return (
-    <div className="bar" style={{ ["--c" as string]: color }}>
-      <PixelIcon name={props.icon} color={color} />
-      <span className="bar__label">{props.label}</span>
-      <span className="bar__track">
-        {Array.from({ length: SEGMENTS }, (_, i) => (
-          <i key={i} className={i < lit ? "on" : undefined} />
-        ))}
+    <div className={`meter meter--${level}`} style={{ ["--c" as string]: LEVEL_COLOR[level] }}>
+      <span className="meter__label">{props.label}</span>
+      <span className="meter__track">
+        <i style={{ width: `${left ?? 0}%` }} />
       </span>
-      <span className="bar__pct">{left === null ? "--" : `${Math.round(left)}%`}</span>
-      <span className="bar__reset">
-        ↻{formatCountdownCompact(props.window?.resetsAt, props.now)}
+      <b className="meter__pct">{left === null ? "--" : `${Math.round(left)}%`}</b>
+      <span className="meter__reset">
+        {formatCountdownCompact(props.window?.resetsAt, props.now)}
       </span>
     </div>
   );
@@ -224,7 +217,7 @@ function minLoginDays(accounts: AccountView[], now: number): number | null {
   return days.length ? Math.min(...days) : null;
 }
 
-/** 队伍栏：每个账号一个像素小头像，颜色表示额度状态；在场账号头顶有 ▼，登录将过期的显示 ! */
+/** 账号小圆点：颜色表示额度状态，在场账号带外圈，登录将过期的带警示角标 */
 function Party(props: { accounts: AccountView[]; settings: Settings; now: number }) {
   return (
     <span className="party">
@@ -236,7 +229,7 @@ function Party(props: { accounts: AccountView[]; settings: Settings; now: number
         return (
           <i
             key={a.id}
-            className={`party__pet${a.isActive ? " party__pet--active" : ""}${alert ? " party__pet--alert" : ""}`}
+            className={`party__dot${a.isActive ? " party__dot--active" : ""}${alert ? " party__dot--alert" : ""}`}
             style={{ ["--c" as string]: color }}
             title={props.settings.privacyMode ? MOOD_TEXT[mood] : `${a.label} · ${MOOD_TEXT[mood]}`}
           />
