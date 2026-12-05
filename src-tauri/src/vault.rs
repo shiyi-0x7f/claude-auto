@@ -92,17 +92,6 @@ impl Vault {
             .ok_or_else(|| AppError::NotFound(format!("账号 {id}")))
     }
 
-    /// 按 refresh token 精确查找；多个账号持有同一令牌（库已损坏）时视为无法判定。
-    pub fn find_by_refresh_token(&self, refresh_token: &str) -> Option<&Account> {
-        let mut hits = self
-            .data
-            .accounts
-            .iter()
-            .filter(|a| oauth::refresh_token(&a.oauth) == Some(refresh_token));
-        let first = hits.next()?;
-        hits.next().is_none().then_some(first)
-    }
-
     pub fn find_by_uuid(&self, uuid: &str) -> Option<&Account> {
         self.data
             .accounts
@@ -202,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn find_by_refresh_token_requires_unique_hit() {
+    fn detects_shared_refresh_token() {
         let dir = tempfile::tempdir().unwrap();
         let mut v = Vault::load(dir.path()).unwrap();
         let a = v
@@ -211,21 +200,20 @@ mod tests {
         let b = v
             .upsert(tokens("r2"), Some(json!({"accountUuid": "u2"})))
             .unwrap();
+        assert!(!v.shares_refresh_token(&b));
         assert_eq!(
-            v.find_by_refresh_token("r1").map(|x| x.id.as_str()),
+            v.find_by_uuid("u1").map(|x| x.id.as_str()),
             Some(a.as_str())
         );
-        assert!(v.find_by_refresh_token("nope").is_none());
-        assert!(!v.shares_refresh_token(&b));
 
         // 模拟损坏：b 被写成了 a 的令牌
         v.get_mut(&b).unwrap().oauth = tokens("r1");
-        assert!(v.find_by_refresh_token("r1").is_none());
         assert!(v.shares_refresh_token(&a) && v.shares_refresh_token(&b));
         assert_eq!(
             v.find_by_uuid("u2").map(|x| x.id.as_str()),
             Some(b.as_str())
         );
+        assert!(v.find_by_uuid("nope").is_none());
     }
 
     #[test]

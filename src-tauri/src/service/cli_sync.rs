@@ -2,10 +2,13 @@
 //!
 //! 身份判定**不信任 `.claude.json` 的 `oauthAccount`**：它和 `.credentials.json` 是两个文件，
 //! 切换后仍在运行的旧 CLI 进程可能把旧账号信息写回其中一个，导致「令牌属于 A、uuid 却是 B」。
-//! 按 uuid 同步会把 A 的令牌写进 B 的条目，B 的真实令牌随之丢失。因此：
-//! 1. refresh token 与库中唯一一个账号相同 → 就是它；
-//! 2. 否则（CLI 刚刷新过令牌，或库已损坏）→ 用该令牌请求 profile，按返回的 accountUuid 认定；
-//! 3. profile 请求失败 → 本轮不写库、不改激活账号，下轮重试。
+//! 按 uuid 同步会把 A 的令牌写进 B 的条目，B 的真实令牌随之丢失。
+//!
+//! 也不凭「库里哪个条目持有同一 refresh token」下结论：库中若残留错写的条目（令牌属于 A、
+//! 条目却是 B），按令牌匹配同样会认错。因此：
+//! 1. CLI 令牌每变化一次，就用它请求 profile，按返回的 accountUuid 认定，结果按令牌缓存；
+//! 2. profile 请求失败 → 本轮不写库、不改激活账号，下轮重试（轮询另有护栏，
+//!    绝不刷新与 CLI 当前令牌相同的令牌，见 `Service::poll_locked`）。
 
 use serde_json::Value;
 
@@ -64,17 +67,9 @@ impl Service {
     /// CLI 令牌对应的库中账号 id；None 表示 CLI 登录的是未纳管账号。
     async fn identify_cli(&self, cli_oauth: &Value) -> AppResult<Option<String>> {
         let rt = oauth::refresh_token(cli_oauth);
-        {
-            let g = self.lock();
-            if let Some(rt) = rt {
-                if let Some(acc) = g.vault.find_by_refresh_token(rt) {
-                    return Ok(Some(acc.id.clone()));
-                }
-                if let Some((cached, id)) = &g.cli_identity {
-                    if cached == rt {
-                        return Ok(id.clone());
-                    }
-                }
+        if let (Some(rt), Some((cached, id))) = (rt, &self.lock().cli_identity) {
+            if cached == rt {
+                return Ok(id.clone());
             }
         }
 

@@ -33,9 +33,9 @@ Claude 的 refresh token 是**轮换式**的：用一次就发新的，旧的作
 
 账号识别（`service/cli_sync.rs`）：**以令牌为准，不信任 `.claude.json`**。两个文件可能被切换后仍在运行的旧 CLI 进程写成不同账号（令牌属于 A、`oauthAccount` 却是 B），曾导致 A 的令牌覆盖 B 的条目。
 
-1. CLI 的 refresh token 与库中**唯一**一个账号相同 → 即该账号；
-2. 否则用该令牌请求 profile，按 `account.uuid` 匹配库中账号（结果按 refresh token 缓存，账号库增删时清空）；
-3. profile 失败 → 本轮不写库、不改激活账号。`oauthAccount` 仅在 uuid 一致时同步。
+1. CLI 令牌每变化一次，就用它请求 profile，按 `account.uuid` 匹配库中账号（结果按 refresh token 缓存，账号库增删时清空）。不凭「库里哪个条目持有同一令牌」判定：库中残留的错写条目会让令牌匹配认错；
+2. profile 失败 → 本轮不写库、不改激活账号。`oauthAccount` 仅在 uuid 一致时同步；
+3. 护栏：轮询时，与 CLI 当前 refresh token 相同的令牌一律视为 CLI 所有，不由本工具刷新——即使激活账号判错，也不会轮换掉 CLI 正在用的令牌。
 
 「导入当前账号」同样用 profile 生成 `oauthAccount`。若库中非激活账号与他人持有相同 refresh token（历史错写所致），轮询不查询、不刷新它，直接标记需重新登录。
 

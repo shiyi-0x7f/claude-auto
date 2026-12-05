@@ -158,7 +158,13 @@ impl Service {
 
     async fn poll_locked(&self) -> AppResult<()> {
         self.sync_from_cli().await?;
-        let jobs: Vec<(String, Value, bool, bool)> = {
+        // 护栏：与 CLI 当前令牌相同的令牌归 CLI 所有，无论身份判定结果如何都不由本工具刷新
+        // （身份校验失败或库中残留错写条目时，激活账号可能判错，刷新会轮换掉 CLI 正在用的令牌）
+        let cli_rt = self
+            .paths
+            .read_oauth()?
+            .and_then(|o| oauth::refresh_token(&o).map(String::from));
+        let jobs: Vec<(String, Value, bool, bool, bool)> = {
             let g = self.lock();
             g.vault
                 .data
@@ -170,11 +176,12 @@ impl Service {
                         a.oauth.clone(),
                         g.active_id.as_deref() == Some(&a.id),
                         g.vault.shares_refresh_token(&a.id),
+                        cli_rt.is_some() && oauth::refresh_token(&a.oauth) == cli_rt.as_deref(),
                     )
                 })
                 .collect()
         };
-        for (id, oauth_value, is_active, duplicated) in jobs {
+        for (id, oauth_value, is_active, duplicated, cli_owned) in jobs {
             // 非激活账号持有与他人相同的令牌：凭据曾被错写，查到的不是它的额度；
             // 更不能替它刷新（会轮换掉真正持有者的令牌），只能重新登录
             let result = if duplicated && !is_active {
@@ -182,7 +189,8 @@ impl Service {
                     "凭据与其他账号重复（曾被错误覆盖），请重新登录".into(),
                 ))
             } else {
-                self.query_one(&id, &oauth_value, is_active).await
+                self.query_one(&id, &oauth_value, is_active || cli_owned)
+                    .await
             };
             let mut g = self.lock();
             let st = g.statuses.entry(id.clone()).or_default();
